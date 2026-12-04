@@ -1,0 +1,41 @@
+<?php
+/**
+ * Plugin Name: Vee Core
+ * Description: Store rules the Vee storefront depends on. Must-use, so it cannot be
+ *              deactivated from wp-admin by accident (ARCHITECTURE.md D11).
+ * Version: 0.0.1
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/*
+ * Egypt is absent from WooCommerce core's country-locale table, so it inherits the
+ * global default where the postcode is required. Egyptian addresses do not use
+ * postcodes. Shape mirrors core's own 'AE' entry.
+ */
+add_filter(
+	'woocommerce_get_country_locale',
+	function ( $locale ) {
+		$locale['EG']['postcode'] = array(
+			'required' => false,
+			'hidden'   => true,
+		);
+		return $locale;
+	}
+);
+
+/*
+ * Store API rate limiting is off by default. Limit POSTs (cart and checkout) per
+ * client. proxy_support stays off until we know which IP header Hostinger's CDN sets.
+ */
+add_filter(
+	'woocommerce_store_api_rate_limit_options',
+	function () {
+		return array(
+			'enabled'       => true,
+			'proxy_support' => false,
+			'limit'         => 25,
+			'seconds'       => 10,
+		);
+	}
+);

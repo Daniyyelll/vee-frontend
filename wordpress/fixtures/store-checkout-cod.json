@@ -1,0 +1,51 @@
+{
+  "order_id": 21,
+  "status": "processing",
+  "order_key": "wc_order_LJWH9n3xGMLjj",
+  "order_number": "21",
+  "customer_note": "",
+  "customer_id": 0,
+  "billing_address": {
+    "first_name": "Test",
+    "last_name": "Customer",
+    "company": "",
+    "address_1": "12 Street 90",
+    "address_2": "",
+    "city": "New Cairo",
+    "state": "EGC",
+    "postcode": "",
+    "country": "EG",
+    "email": "test@example.test",
+    "phone": "01000000000"
+  },
+  "shipping_address": {
+    "first_name": "Test",
+    "last_name": "Customer",
+    "company": "",
+    "address_1": "12 Street 90",
+    "address_2": "",
+    "city": "New Cairo",
+    "state": "EGC",
+    "postcode": "",
+    "country": "EG",
+    "phone": "01000000000"
+  },
+  "payment_method": "cod",
+  "payment_result": {
+    "payment_status": "success",
+    "payment_details": [
+      {
+        "key": "result",
+        "value": "success"
+      },
+      {
+        "key": "redirect",
+        "value": "http://localhost:8097/checkout/order-received/21/?key=wc_order_LJWH9n3xGMLjj"
+      }
+    ],
+    "redirect_url": "http://localhost:8097/checkout/order-received/21/?key=wc_order_LJWH9n3xGMLjj"
+  },
+  "additional_fields": {},
+  "__experimentalCart": null,
+  "extensions": {}
+}

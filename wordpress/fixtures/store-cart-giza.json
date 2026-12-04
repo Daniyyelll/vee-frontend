@@ -1,0 +1,183 @@
+{
+  "items": [
+    {
+      "key": "c20ad4d76fe97759aa27a0c99bff6710",
+      "parent_item_key": null,
+      "id": 12,
+      "type": "simple",
+      "quantity": 1,
+      "quantity_limits": {
+        "minimum": 1,
+        "maximum": 4,
+        "multiple_of": 1,
+        "editable": true
+      },
+      "name": "Lip Balm",
+      "short_description": "",
+      "description": "",
+      "sku": "",
+      "low_stock_remaining": null,
+      "backorders_allowed": false,
+      "show_backorder_badge": false,
+      "sold_individually": false,
+      "permalink": "http://localhost:8097/products/lip-balm/",
+      "images": [
+        {
+          "id": 13,
+          "src": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm.png",
+          "thumbnail": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm-300x300.png",
+          "srcset": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm.png 1122w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-240x300.png 240w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-819x1024.png 819w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-768x960.png 768w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-600x750.png 600w",
+          "sizes": "(max-width: 1122px) 100vw, 1122px",
+          "thumbnail_srcset": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm-300x300.png 300w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-150x150.png 150w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-100x100.png 100w",
+          "thumbnail_sizes": "(max-width: 300px) 100vw, 300px",
+          "name": "Lip Balm",
+          "alt": ""
+        }
+      ],
+      "variation": [],
+      "item_data": [],
+      "prices": {
+        "price": "17000",
+        "regular_price": "17000",
+        "sale_price": "17000",
+        "price_range": null,
+        "currency_code": "EGP",
+        "currency_symbol": "EGP",
+        "currency_minor_unit": 2,
+        "currency_decimal_separator": ",",
+        "currency_thousand_separator": ".",
+        "currency_prefix": "",
+        "currency_suffix": " EGP",
+        "raw_prices": {
+          "precision": 6,
+          "price": "170000000",
+          "regular_price": "170000000",
+          "sale_price": "170000000"
+        }
+      },
+      "totals": {
+        "line_subtotal": "17000",
+        "line_subtotal_tax": "0",
+        "line_total": "17000",
+        "line_total_tax": "0",
+        "currency_code": "EGP",
+        "currency_symbol": "EGP",
+        "currency_minor_unit": 2,
+        "currency_decimal_separator": ",",
+        "currency_thousand_separator": ".",
+        "currency_prefix": "",
+        "currency_suffix": " EGP"
+      },
+      "catalog_visibility": "visible",
+      "extensions": {}
+    }
+  ],
+  "coupons": [],
+  "fees": [],
+  "totals": {
+    "total_items": "17000",
+    "total_items_tax": "0",
+    "total_fees": "0",
+    "total_fees_tax": "0",
+    "total_discount": "0",
+    "total_discount_tax": "0",
+    "total_shipping": "8000",
+    "total_shipping_tax": "0",
+    "total_price": "25000",
+    "total_tax": "0",
+    "tax_lines": [],
+    "currency_code": "EGP",
+    "currency_symbol": "EGP",
+    "currency_minor_unit": 2,
+    "currency_decimal_separator": ",",
+    "currency_thousand_separator": ".",
+    "currency_prefix": "",
+    "currency_suffix": " EGP"
+  },
+  "shipping_address": {
+    "first_name": "Test",
+    "last_name": "Customer",
+    "company": "",
+    "address_1": "12 Street 90",
+    "address_2": "",
+    "city": "Giza",
+    "state": "EGGZ",
+    "postcode": "",
+    "country": "EG",
+    "phone": "01000000000"
+  },
+  "billing_address": {
+    "first_name": "Test",
+    "last_name": "Customer",
+    "company": "",
+    "address_1": "12 Street 90",
+    "address_2": "",
+    "city": "Giza",
+    "state": "EGGZ",
+    "postcode": "",
+    "country": "EG",
+    "email": "test@example.test",
+    "phone": "01000000000"
+  },
+  "needs_payment": true,
+  "needs_shipping": true,
+  "payment_requirements": [
+    "products"
+  ],
+  "has_calculated_shipping": true,
+  "shipping_rates": [
+    {
+      "package_id": 0,
+      "name": "Shipment",
+      "destination": {
+        "address_1": "12 Street 90",
+        "address_2": "",
+        "city": "Giza",
+        "state": "EGGZ",
+        "postcode": "",
+        "country": "EG"
+      },
+      "items": [
+        {
+          "key": "c20ad4d76fe97759aa27a0c99bff6710",
+          "name": "Lip Balm",
+          "quantity": 1
+        }
+      ],
+      "shipping_rates": [
+        {
+          "rate_id": "flat_rate:1",
+          "name": "Delivery &#8211; Greater Cairo",
+          "description": "",
+          "delivery_time": "",
+          "price": "8000",
+          "taxes": "0",
+          "instance_id": 1,
+          "method_id": "flat_rate",
+          "meta_data": [
+            {
+              "key": "Items",
+              "value": "Lip Balm &times; 1"
+            }
+          ],
+          "selected": true,
+          "currency_code": "EGP",
+          "currency_symbol": "EGP",
+          "currency_minor_unit": 2,
+          "currency_decimal_separator": ",",
+          "currency_thousand_separator": ".",
+          "currency_prefix": "",
+          "currency_suffix": " EGP"
+        }
+      ]
+    }
+  ],
+  "items_count": 1,
+  "items_weight": 0,
+  "cross_sells": [],
+  "errors": [],
+  "payment_methods": [
+    "cod"
+  ],
+  "extensions": {}
+}

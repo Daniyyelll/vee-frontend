@@ -1,0 +1,374 @@
+# Vee — Architecture: headless WooCommerce on Hostinger
+
+Status: **approved** (decisions D1–D11 accepted 2026-12-04). **Phase 0 passed
+2026-12-04** (see `docs/PHASE0_SPIKE.md` results). Last updated: 2026-12-04.
+Companion docs: `PRODUCT.md` (brand and product), `DESIGN.md` (visual system),
+`docs/PHASE0_SPIKE.md` (the first validation step).
+
+Production domain: **https://veebeauty.store**
+
+---
+
+## 0. Context and the decision in one paragraph
+
+Vee was built as a Vite/React storefront (`vee-frontend`) on a FastAPI + PostgreSQL
+backend (`vee`). A VPS is too expensive at the current stage, so production moves to
+**Hostinger's Unlimited web hosting plan**, which runs PHP/WordPress and Node.js "Web
+Apps" but **not Python or Docker**. Instead of rewriting the backend, Vee adopts
+**WooCommerce as the commerce engine** and keeps the React storefront. WordPress serves
+the React bundle from a thin theme on the **same origin**, the browser talks to
+WooCommerce's public **Store API**, and a small must-use plugin (`vee-core`) adds the
+few endpoints WooCommerce lacks. The FastAPI backend is retired from production; its
+Postgres data is synthetic, so nothing is migrated.
+
+Verified platform facts this design rests on (re-check before relying on them):
+
+| Fact | Source |
+|---|---|
+| Every Hostinger Web/Cloud plan hosts WordPress and Node.js Web Apps; Python is not offered | <https://docs.hostinger.com/node.js/overview> |
+| Hostinger Node.js apps are stopped when idle and cold-start on the next request | same page, "Process handling" |
+| Hostinger Git deploy copies repo files into a directory and runs **no build step** | <https://docs.hostinger.com/websites/git> |
+| WordPress staging exists in hPanel and is plan-gated; it lives on `<prefix>.<domain>` | <https://docs.hostinger.com/wordpress/staging> |
+| Store API is unauthenticated, cookie-session based, and needs a `Nonce` (or `Cart-Token`) for writes | <https://developer.woocommerce.com/docs/apis/store-api> |
+| Store API rate limiting exists, is **off by default**, and is enabled by filter | <https://developer.woocommerce.com/docs/apis/store-api/rate-limiting/> |
+| Paymob for WooCommerce declares Cart/Checkout Blocks compatibility and offers a hosted-redirect checkout | <https://wordpress.org/plugins/paymob-for-woocommerce> · <https://developers.paymob.com/paymob-docs/integration-paths/plugins/wordpress> |
+| Egypt (`EG`) is **absent** from WooCommerce core's country-locale table, so it inherits *postcode required* | `plugins/woocommerce/includes/class-wc-countries.php` (checked 2026-12-04) |
+| Egypt state codes: Cairo `EGC`, Giza `EGGZ`, Alexandria `EGALX`, … | `plugins/woocommerce/i18n/states.php` |
+
+Versions at time of writing: WordPress 7.1.5, WooCommerce 11.3.1, Paymob for
+WooCommerce 4.1.17.
+
+---
+
+## 1. Guiding principles
+
+1. **WooCommerce owns commerce truth.** Prices, stock, coupons, shipping, totals and
+   orders are computed server-side. React displays them and never computes a total it
+   then trusts.
+2. **One origin.** Storefront, Store API, custom endpoints and wp-admin all live on
+   `veebeauty.store`, so sessions are plain HttpOnly cookies with no CORS and no tokens
+   in JavaScript.
+3. **One seam in the frontend.** Only `src/api/` knows WooCommerce exists. Components
+   keep consuming Vee's own types (`Product`, `Cart`, `OrderQuote`, …).
+4. **Core before custom.** A WooCommerce setting beats a hook; a hook beats a plugin;
+   a free, maintained plugin beats our own PHP. Our PHP stays thin glue.
+5. **No admin credentials in the browser, ever.** The `wc/v3` REST API and its
+   consumer keys are never called from React.
+6. **Build the silently-wrong parts first.** Money conversion and cache safety are
+   tested before anything visible depends on them.
+
+---
+
+## 2. System overview
+
+```
+                     https://veebeauty.store  (one WordPress site, Hostinger Unlimited)
+ ┌──────────────────────────────────────────────────────────────────────────────────┐
+ │ Browser                                                                          │
+ │  React storefront (vee-frontend)                                                 │
+ │   src/api/woo/*  ── fetch(credentials: "same-origin") ──┐                        │
+ │        ▲                                                │                        │
+ │        │ first paint: shell HTML + boot JSON            ▼                        │
+ │  ┌─────┴───────────────────────────┐    ┌──────────────────────────────────────┐ │
+ │  │ Theme "vee" (thin shell)        │    │ WordPress + WooCommerce              │ │
+ │  │ • resolves the URL (product,    │    │  /wp-json/wc/store/v1/*  (public)    │ │
+ │  │   category, 404) → real status  │◄───│  /wp-json/vee/v1/*       (vee-core)  │ │
+ │  │ • wp_head(): SEO title, meta,   │    │  /wp-admin               (staff)     │ │
+ │  │   Open Graph, Product schema    │    │  COD now · Paymob later              │ │
+ │  │ • Vite manifest → hashed assets │    │  shipping zones · order emails       │ │
+ │  │ • boot JSON for the current URL │    │  mu-plugin "vee-core"                │ │
+ │  └─────────────────────────────────┘    └──────────────────┬───────────────────┘ │
+ │  LiteSpeed page cache: guest HTML only                     │ MySQL (Hostinger)   │
+ └────────────────────────────────────────────────────────────┼─────────────────────┘
+                                                              ▼
+                                   Paymob hosted checkout ⇄ server callback (Phase 5)
+```
+
+---
+
+## 3. Decisions
+
+### D1 — Single origin; WordPress serves React through a thin theme
+- The `vee` theme renders one shell for every storefront route: `<head>` via
+  `wp_head()`, `<div id="root">`, and the Vite assets looked up from
+  `.vite/manifest.json` (Vite "Backend Integration" pattern, `build.manifest: true`,
+  `base: "/wp-content/themes/vee/dist/"`).
+- WordPress's own query resolution decides what the URL is, so unknown products return
+  a **real HTTP 404**, which a static SPA host cannot do.
+- **Why:** same-origin cookies remove JWT, CORS and Cart-Token plumbing, and the server
+  can render SEO tags per URL.
+- **Consequence:** the shell and the bundle ship together (one repo, one build; see D9).
+
+### D2 — SEO is server-rendered `<head>`; React renders the body
+- WooCommerce product permalink base = **`/products/`**, matching the existing React
+  route `/products/:slug`. Sitemaps, emails and Google all point at React-rendered URLs.
+- An SEO plugin (Rank Math or Yoast; chosen in Phase 0 by evidence) emits title,
+  description, canonical, Open Graph and Product JSON-LD through `wp_head()`.
+- The theme embeds **boot JSON** for the current URL (e.g. the product payload) so the
+  first render needs no API round-trip. Boot JSON contains **public catalog data only,
+  never nonces or session data** (it is cached HTML).
+- React updates `document.title` on client-side navigation; crawlers and social
+  scrapers always fetch the URL fresh and get the server `<head>`.
+
+### D3 — Three API zones
+
+| Zone | Purpose | Browser may call? |
+|---|---|---|
+| `/wp-json/wc/store/v1/*` (Store API) | Catalog, cart, coupons, shipping rates, checkout, order receipt | ✅ public by design |
+| `/wp-json/vee/v1/*` (`vee-core`) | Landing images (launch); accounts, my orders, review writes (Phase 4) | ✅ cookie + nonce |
+| `/wp-json/wc/v3/*` (admin REST) | — | ❌ never; no consumer keys anywhere in the bundle |
+
+### D4 — Authentication: WordPress HttpOnly cookies (Phase 4)
+- `vee-core` provides `POST/GET/DELETE /vee/v1/session` (`wp_signon`, rate-limited).
+  `GET` returns the current user plus a fresh `wp_rest` nonce.
+- The client sends **two headers**: `X-WP-Nonce` (`wp_rest`; without it WordPress runs
+  REST requests as a guest even with a login cookie) and `Nonce` (`wc_store_api`;
+  rotated on every Store API response, keep the latest).
+- `Session.tsx` loses its in-memory access token, refresh flow and JWT expiry timer.
+- **Launch is guest-only** (see §4), so D4 is built in Phase 4.
+
+### D5 — The server cart is the cart
+- WooCommerce's session cart is authoritative. The `localStorage` bag becomes a
+  restore hint: if the server cart is empty after a session expiry, replay the hint
+  once through `POST /cart/add-item` (or `/batch`), then clear it.
+- Multi-item changes go through Store API `/batch` (one PHP boot instead of N).
+
+### D6 — Checkout stays in React via Store API
+- **COD (launch):** `POST /checkout` with `payment_method: "cod"`. WooCommerce sets the
+  order to `processing` and React shows the confirmation.
+- **Paymob (Phase 5):** hosted redirect ("Unified Checkout"), not the embedded Pixel.
+  Checkout returns `payment_result.redirect_url`; Paymob returns the shopper to
+  WooCommerce's order-received URL `/checkout/order-received/{id}/?key=…`, which the
+  shell serves to React.
+- **Receipt:** `GET /wc/store/v1/order/{id}?key={order_key}&billing_email={email}`
+  replaces Vee's receipt token. The confirmation page keeps `{id, key, email}` in tab
+  storage, as today.
+- **Fallback if Paymob fails headless:** the theme renders WooCommerce's real block
+  checkout for `/checkout` only, styled to the brand. Nothing else changes.
+
+### D7 — Delivery areas map onto one shipping zone
+
+| Vee `DeliveryArea` | WooCommerce address |
+|---|---|
+| Cairo | `country: EG`, `state: EGC`, `city: Cairo` |
+| New Cairo | `country: EG`, `state: EGC`, `city: New Cairo` |
+| Giza | `country: EG`, `state: EGGZ`, `city: Giza` |
+
+- Sell and ship to Egypt only. One zone **"Greater Cairo"** = Cairo + Giza governorates
+  with one **Flat rate** of **80.00 EGP** (set in Phase 0; replaces the old FastAPI
+  default of 50.00).
+- The catch-all zone ("Locations not covered…") has **no method**, so addresses outside
+  the service area cannot check out. This matches today's behaviour.
+- A future New-Cairo-only price uses two flat rates in the same zone, not a city zone
+  (zones never read the city).
+- `vee-core` adds the missing `EG` locale entry (postcode not required, hidden), shaped
+  like core's own `AE` entry.
+
+### D8 — wp-admin replaces `src/admin`
+Orders, COD status, products, categories, coupons, reports and customers move to
+wp-admin. `src/admin` (~2,400 lines) is deleted after launch, not ported. A custom
+"Delivery" role is a later option.
+
+### D9 — One repo, build in CI, Hostinger Git deploys the artifact
+- `vee-frontend` gains `wordpress/` (theme PHP, `vee-core`, local Compose).
+- GitHub Actions: `npm ci && npm test && npm run build` → assemble
+  `theme/vee` (+ `dist/`) and `mu-plugins/` → push to a **`deploy-theme`** branch
+  (and later `deploy-staging`).
+- Hostinger Git (hPanel → Advanced → Git) auto-deploys that branch into
+  `public_html/wp-content/themes/vee`. `vee-core` deploys the same way into
+  `wp-content/mu-plugins` (or a second branch/target; finalized in Phase 2).
+- Staging at `staging.veebeauty.store` (hPanel WordPress → Staging) before production.
+
+### D10 — Local development with Docker Compose
+`wordpress/docker-compose.yml`: `mariadb`, `wordpress` (Apache, PHP 8.4), `wp-cli`.
+Theme and mu-plugins are bind-mounted; the **database and WordPress core live in named
+volumes** (bind-mounting DB data under `/mnt/c` breaks on WSL). Vite's dev proxy sends
+`/wp-json` and `/wp-content` to `localhost:8097`; cookies ignore ports, so
+`localhost:3000` and `localhost:8097` share the session exactly as production does.
+
+### D11 — `vee-core` is a must-use plugin
+It carries rules the storefront cannot work without (EG locale, rate limiting, later
+the `vee/v1` routes). As an mu-plugin it cannot be deactivated from wp-admin, which
+would otherwise silently re-require postcodes and break every checkout.
+
+---
+
+## 4. Scope
+
+| Launch (Phases 0–3) | Later |
+|---|---|
+| Home, collection, product pages with server-rendered SEO | Accounts: login, register, reset, profile, my orders (Phase 4) |
+| Server cart, coupons, Greater Cairo shipping | Writing reviews (needs accounts, Phase 4) |
+| **Guest** COD checkout + order receipt | Paymob (Phase 5) |
+| Reading reviews (Store API) | Custom "Delivery" role |
+| Landing images from wp-admin (`vee/v1/landing`) or bundled fallbacks | Checkout moved further into React if a fallback was used |
+| Order emails over authenticated SMTP | |
+
+At launch the account UI is hidden behind a build flag (`VITE_FEATURE_ACCOUNTS`),
+not deleted. Data in the old Postgres is synthetic, so the catalog is entered fresh in
+wp-admin (or with WooCommerce's CSV importer) and no customers or passwords migrate.
+
+---
+
+## 5. API mapping (frontend seam)
+
+| `storeApi` today | Replacement |
+|---|---|
+| `products` | `GET /wc/store/v1/products?per_page=100` |
+| `product(slug)` | boot JSON, else `GET /wc/store/v1/products/{slug}` |
+| `categories` | `GET /wc/store/v1/products/categories` |
+| `cart` | `GET /wc/store/v1/cart` (also yields the first `Nonce`) |
+| `addCartItem` / `updateCartItem` / `removeCartItem` | `POST /cart/add-item` · `/cart/update-item` · `/cart/remove-item` (by cart item **key**; the adapter maps product → key) |
+| `guestQuote` / `cartQuote` | `/cart` totals + `POST /cart/apply-coupon` + `POST /cart/update-customer` |
+| `guestCheckout` / `checkout` | `POST /wc/store/v1/checkout` |
+| `orderReceipt` | `GET /wc/store/v1/order/{id}?key=&billing_email=` |
+| `reviews` | `GET /wc/store/v1/products/reviews?product_id=` |
+| `createReview` / `updateReview` / `deleteReview` | `vee/v1/reviews` (Phase 4, verified owner) |
+| `login` / `logout` / `refresh` / `me` | `vee/v1/session` (Phase 4; `refresh` disappears) |
+| `register`, `forgotPassword`, `resetPassword`, `changePassword`, `updateProfile`, `myOrders` | `vee/v1/*` (Phase 4) |
+| `landingApi.list` | `GET /vee/v1/landing` (or boot JSON) |
+| `admin.*`, `landingApi.publish` | removed; wp-admin |
+
+Planned `vee/v1` routes: `GET landing` (launch); `session` (GET/POST/DELETE),
+`account` (GET/PATCH), `account/password` (PATCH), `account/orders` (GET),
+`password/forgot` (POST), `password/reset` (POST), `reviews` (POST/PATCH/DELETE) in
+Phase 4. Each route has an explicit `permission_callback`; none uses `__return_true`
+for a write.
+
+---
+
+## 6. Domain rules that are easy to get subtly wrong
+
+| Rule | Decision |
+|---|---|
+| Money | Store API sends integer strings in **minor units** with `currency_minor_unit` (`"17000"`, 2 → `170.00`). Convert with integer/string arithmetic in one function, table-tested; never `parseFloat` then divide. |
+| IDs | WooCommerce IDs are integers; the adapter exposes them as strings to keep Vee's types. |
+| Stock | Store API exposes `is_in_stock` and `low_stock_remaining`, not exact counts. The UI shows availability, not a number. |
+| Email | Required by WooCommerce checkout (hardcoded in core). Vee's form already requires it. |
+| Text from the API | Names (products, categories, shipping rates) arrive **HTML-entity-encoded** (`"Delivery &#8211; Greater Cairo"`). The adapter decodes entities into plain text; React then escapes it as usual. Never render API text with `dangerouslySetInnerHTML` to "fix" this. |
+| Outside the service area | Store API returns no rates, and checkout fails with `400 woocommerce_rest_invalid_shipping_option` (Phase 0). The UI checks for empty `shipping_rates` **before** submitting, says "We deliver to Cairo and Giza", and maps that code to the same message as a backstop. |
+| Postcode | Not required for `EG` (D7 locale filter). Never hide a required field with CSS. |
+| COD order status | `processing` on placement → staff mark `completed` on delivery and cash collection. |
+| Duplicate submits | Replaces Vee's `Idempotency-Key`. Phase 0: two concurrent `POST /checkout` from one session created **one** order (the draft-order flow absorbed it). That was measured locally with near-zero latency, so the client still disables "Place order" while a request is in flight. It costs nothing and covers slow networks. |
+| Reviews eligibility | WooCommerce "verified owner" counts paid/processing orders; Vee required *delivered*. `vee-core` enforces `completed` if that rule is kept. |
+
+---
+
+## 7. Caching rules (LiteSpeed on Hostinger)
+
+| Path | Cache? |
+|---|---|
+| Guest HTML for `/`, `/collection`, `/products/*` | ✅ page cache |
+| `/wp-content/themes/vee/dist/*` (hashed assets) | ✅ long-lived, immutable |
+| `/wp-json/wc/store/v1/products*`, `/products/categories` | ✅ short TTL is acceptable (public) |
+| `/wp-json/wc/store/v1/cart*`, `/checkout*`, `/order/*`, `/batch` | ❌ never |
+| `/wp-json/vee/v1/*` | ❌ never |
+| Logged-in users, `/wp-admin`, `/checkout/order-received/*` | ❌ never |
+| Paymob callback URL (Phase 5) | ❌ never; also allow-listed in any security plugin |
+
+Verified on staging in Phase 2 with two browsers (one cart must never appear in the
+other).
+
+---
+
+## 8. Repository layout (target)
+
+```
+vee-frontend/
+├── src/
+│   ├── api/
+│   │   ├── woo/            # Store API + vee/v1 adapters, money conversion, mappers
+│   │   └── store.ts        # same exported shape; delegates to woo/*
+│   └── …                   # components unchanged except auth/admin removal
+├── wordpress/
+│   ├── docker-compose.yml  # local MariaDB + WordPress + wp-cli
+│   ├── themes/vee/         # shell theme (PHP); CI copies Vite dist/ into it
+│   ├── mu-plugins/vee-core.php
+│   └── fixtures/           # real Store API responses captured in Phase 0
+├── docs/
+│   ├── ARCHITECTURE.md     # this file
+│   └── PHASE0_SPIKE.md
+└── .github/workflows/deploy.yml   # Phase 2
+```
+
+---
+
+## 9. Security
+
+- No `wc/v3` keys in the bundle or the repo; secrets live only in hPanel/WordPress config.
+- Store API rate limiting **on** (D11: 25 POSTs / 10 s by filter). Checkout additionally
+  limited by WooCommerce → Settings → Advanced → Features → "Rate limiting Checkout
+  block and Store API" (3 checkout POSTs / 60 s). On Hostinger, enable `proxy_support`
+  only after confirming which client-IP header the CDN sets; trusting a spoofable
+  `X-Forwarded-For` lets one bot rotate fake IPs.
+- Fake COD orders: Egyptian mobile validation in the form, rate limits, and a phone
+  confirmation before dispatch.
+- wp-admin: unique admin username, strong password, 2FA plugin, minimal plugin count,
+  automatic minor updates, staging before major updates.
+- Every `vee/v1` write route checks a capability or ownership in `permission_callback`
+  and validates input in `args`.
+- Order emails sent through authenticated SMTP (Hostinger mailbox), with SPF/DKIM on
+  `veebeauty.store`.
+
+---
+
+## 10. Risk register
+
+| # | Risk | Severity | Mitigation |
+|---|---|---|---|
+| R1 | Minor-unit money conversion wrong | **High, silent** | One converter, table-driven tests from captured fixtures (Phase 1 first task) |
+| R2 | Page cache serves a cart/nonce to another user | **High** | §7 rules; two-browser check on staging |
+| R3 | Fake/prank COD orders | High | Rate limits, phone validation, confirmation call |
+| R4 | Paymob callback blocked by cache/security plugin | Medium | Sandbox test; cache and firewall exclusions |
+| R5 | Shared-hosting PHP latency | Medium | Boot JSON, `/batch`, guest page cache |
+| R6 | Plugin update breaks the store | Medium | Few plugins, staging first, daily backups |
+| R7 | Brute force on login | Medium (Phase 4) | Rate-limited `vee/v1/session`, 2FA for staff |
+| R8 | `vee-core` disabled → postcode required again | Medium | It is an mu-plugin (D11) |
+| R9 | Hostinger Git deploy replaces the target directory | Low | Each artifact deploys to its own directory; never `public_html` root |
+| R10 | PHP memory below WooCommerce's 256 MB recommendation: fatal errors under load or in cron | Medium | Found in Phase 0 (PHP's default 128M exhausted on WP-CLI). `WP_MEMORY_LIMIT` = 256M; verify the effective value on staging |
+
+---
+
+## 11. Deliberately rejected
+
+| Rejected | Why |
+|---|---|
+| Rewriting the backend in Node (Express/Nest) on Hostinger Web Apps | Rebuilds what WooCommerce already does; Node apps cold-start after idle |
+| Next.js SSR for SEO | Same cold-start problem; the shell theme's server `<head>` covers SEO |
+| Split origins (`veebeauty.store` + `shop.veebeauty.store`) | JWT + CORS + Cart-Token plumbing, hard checkout fallback, no server SEO |
+| JWT authentication plugin | Unnecessary on one origin; tokens in JS are weaker than HttpOnly cookies |
+| WPGraphQL + WooGraphQL | Extra plugin layer; Store API is first-party |
+| Storefront built with a WordPress theme/page builder | The customization ceiling that started this decision |
+| `wc/v3` keys in the frontend | Equivalent to an admin login |
+| Keeping FastAPI on a cheap/free host alongside | Two backends, cross-origin again, free-tier sleep |
+
+---
+
+## 12. Build order and gates
+
+| Phase | Work | Gate to proceed |
+|---|---|---|
+| **0 Spike** (local) | Compose stack, stub theme, `vee-core` stub, WooCommerce configured | All gates in `PHASE0_SPIKE.md` recorded; fixtures captured |
+| **1 Adapter** | `src/api/woo/*`, money converter first, mappers, nonce handling | Existing component tests pass on the new adapter; money table tests green |
+| **2 Theme + pipeline** | Manifest loading, SEO `<head>`, boot JSON, 404s, CI → Hostinger Git, staging | Staging works end to end; cache rules verified with two browsers; WooCommerce → Status shows WP memory limit ≥ 256 MB |
+| **3 Launch (guest COD)** | Zone, SMTP, catalog entry, account UI flagged off, `src/admin` removed | One real order placed, delivered and marked completed |
+| **4 Accounts** | `vee/v1` session/account/orders/reviews; `Session.tsx` simplified | Brute-force limits tested; another user's orders unreachable |
+| **5 Paymob** | Sandbox → live, hosted redirect | Paid, failed and cancelled payments each end in the correct order status |
+
+---
+
+## 13. Open items
+
+- SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
+  JSON-LD in Phase 0 gate ⑥ without needing Yoast.
+- Category URLs: WooCommerce emits `/product-category/{slug}/`; the SPA uses
+  `/collection`. Phase 2 sets the category base so both agree (e.g.
+  `/collection/{slug}/`) before any category URL is indexed or shared, since a base
+  change later breaks links.
+- Shell theme is a classic theme, so WP 6.9.1+ logs a `block-style-variation-styles`
+  notice (Trac #61965). Phase 2's shell stops loading core block/global styles (React
+  owns all styling), which removes the code path; `should_load_separate_core_block_assets`
+  → `false` is the fallback.
+- Canonical host: `veebeauty.store` (apex) with `www` → 301 to apex. Confirm when DNS
+  is set up.
+- Whether `vee-core` deploys from the same branch as the theme or its own (Phase 2).

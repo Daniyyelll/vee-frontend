@@ -1,0 +1,73 @@
+# Phase 0 spike: local WordPress + WooCommerce for veebeauty.store.
+# Dev-only credentials. Nothing in this file is used in production.
+name: vee-wp
+
+x-wp-env: &wp-env
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_USER: wordpress
+  WORDPRESS_DB_PASSWORD: wordpress
+  WORDPRESS_DB_NAME: wordpress
+  # wp-config.php reads these at runtime in WHICHEVER container loads WordPress,
+  # so Apache and WP-CLI must both receive them.
+  WORDPRESS_DEBUG: "1"
+  WORDPRESS_CONFIG_EXTRA: |
+    define( 'WP_MEMORY_LIMIT', '256M' ); // WooCommerce recommends 256 MB+; PHP default is 128M
+    define( 'WP_DEBUG_LOG', true );
+    define( 'WP_DEBUG_DISPLAY', false ); // notices must not corrupt JSON
+    define( 'WP_ENVIRONMENT_TYPE', 'local' );
+
+
+services:
+  db:
+    image: mariadb:11.8
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db_data:/var/lib/mysql # named volume: never bind-mount DB data from C:\
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  wordpress:
+    image: wordpress
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8097:80" # reachable from this PC only
+    environment:
+      <<: *wp-env
+      WORDPRESS_DEBUG: "1"
+      WORDPRESS_CONFIG_EXTRA: |
+        define( 'WP_DEBUG_LOG', true );
+        define( 'WP_DEBUG_DISPLAY', false ); // notices must not corrupt JSON
+        define( 'WP_ENVIRONMENT_TYPE', 'local' );
+    volumes:
+      - wp_core:/var/www/html
+      - ./themes/vee:/var/www/html/wp-content/themes/vee
+      - ./mu-plugins:/var/www/html/wp-content/mu-plugins
+
+  cli:
+    image: wordpress:cli-php8.4
+    profiles: ["tools"] # only runs when called via `docker compose run`
+    user: "33:33" # same uid as Apache's www-data, so files stay writable
+    depends_on:
+      - wordpress
+    environment:
+      <<: *wp-env
+      HOME: /tmp
+      WP_CLI_CACHE_DIR: /tmp/wp-cli-cache
+    volumes:
+      - wp_core:/var/www/html
+      - ./themes/vee:/var/www/html/wp-content/themes/vee
+      - ./mu-plugins:/var/www/html/wp-content/mu-plugins
+      - ../public/images:/seed:ro # product photos for the catalog seed
+
+volumes:
+  db_data:
+  wp_core:
