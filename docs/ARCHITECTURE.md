@@ -355,6 +355,22 @@ vee-frontend/
 | **4 Accounts** | `vee/v1` session/account/orders/reviews; `Session.tsx` simplified | Brute-force limits tested; another user's orders unreachable |
 | **5 Paymob** | Sandbox → live, hosted redirect | Paid, failed and cancelled payments each end in the correct order status |
 
+### 12.1 Phase 1 plan (agreed 2026-12-04)
+
+Branch: `phase-1-woo-adapter`. Working mode: Stark writes each step **test-first**
+and explains the design; the user runs `npm test` and reviews the diff before the next
+step. Steps 1–5 need only `wordpress/fixtures/`; the Docker stack is needed for step 6.
+
+| Step | Deliverable | Verify |
+|---|---|---|
+| 0 | Baseline: no code change | `npm test` green as today; record the count |
+| 1 | `src/api/woo/money.ts`: minor units ↔ Vee decimal strings, integer/string arithmetic only | Table tests: `"17000"`/2 → `"170.00"`, `"0"`, `"5"`/2 → `"0.05"`, minor unit 0, large totals, and the reverse direction |
+| 2 | `src/api/woo/text.ts`: decode HTML entities to plain text | Real fixture string `Delivery &#8211; Greater Cairo` → `Delivery – Greater Cairo`; markup in input never becomes elements |
+| 3 | Mappers to Vee types (`Product`, `Category`, `OrderQuote`, `OrderReceipt`) + `DeliveryArea` ↔ `EG`/`EGC`/`EGGZ` + city | Driven by the 6 fixtures; receipt total `42000` → `"420.00"`, Giza cart `25000` → `"250.00"` |
+| 4 | Woo request client: `credentials: "same-origin"`, `Nonce` rotation (first from `GET /cart`), one retry after an invalid-nonce error, timeout, error-code → message map (`woocommerce_rest_invalid_shipping_option` → service-area message) | Unit tests with a stubbed `fetch` |
+| 5 | `store.ts` keeps its exported shape and delegates to `woo/*`. **Cart bridge:** the local bag is synced into the server cart with one `POST /batch` before quoting/checkout, so components stay unchanged in Phase 1 (the full D5 switch to server-cart-as-truth comes later). `VITE_FEATURE_ACCOUNTS=false` hides account UI. Vite dev proxy → `http://localhost:8097` for `/wp-json` and `/wp-content` | `npm test` and `npm run build` green |
+| 6 | No new code: place a COD order through the React UI on `localhost:3000` | Order appears in wp-admin with the correct total |
+
 ---
 
 ## 13. Open items
