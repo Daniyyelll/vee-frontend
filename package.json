@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite --host localhost --port 3000 --strictPort",
     "build": "tsc -b && vite build",
+    "build:theme": "tsc -b && vite build --mode theme",
     "preview": "vite preview --host localhost --port 3000 --strictPort",
     "format": "prettier --write src index.html vite.config.ts tsconfig.json package.json vitest.config.ts",
     "format:check": "prettier --check src index.html vite.config.ts tsconfig.json package.json vitest.config.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:wp": "node --test \"wordpress/tests/*.test.mjs\""
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",

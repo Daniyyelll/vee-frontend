@@ -115,6 +115,32 @@ input::placeholder {
 .preview-ribbon span {
   padding: 0 4px;
 }
+/* Promo message from wp-admin, above the header on every page. It scrolls away;
+   the sticky header below it stays. */
+.promo-bar {
+  padding: 9px 5.5%;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  text-align: center;
+}
+.promo-bar a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.promo-bar a:hover {
+  text-decoration-thickness: 2px;
+}
+.promo-bar a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
 .site-header {
   height: 76px;
   display: grid;

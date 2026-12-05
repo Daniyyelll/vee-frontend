@@ -1,4 +1,6 @@
 import { request } from "./client";
+import * as woo from "./woo/storefront";
+import type { GuestOrder } from "./woo/storefront";
 
 export type User = {
   id: string;
@@ -105,15 +107,11 @@ export const storeApi = {
       token,
       signal,
     }),
+  // Phase 1: these delegate to WooCommerce's Store API (ARCHITECTURE.md §5).
   orderReceipt: (orderNumber: number, receiptToken: string) =>
-    request<OrderReceipt>(`/orders/receipt/${orderNumber}`, {
-      headers: { "Receipt-Token": receiptToken },
-    }),
+    woo.orderReceipt(orderNumber, receiptToken),
   guestQuote: (items: BagItem[], couponCode: string | null) =>
-    request<OrderQuote>("/orders/quote", {
-      method: "POST",
-      body: { items, couponCode },
-    }),
+    woo.guestQuote(items, couponCode),
   cartQuote: (token: string, couponCode: string | null) =>
     request<OrderQuote>("/orders/cart-quote", {
       method: "POST",
@@ -138,24 +136,10 @@ export const storeApi = {
       method: "DELETE",
       token,
     }),
-  guestCheckout: (
-    body: {
-      name: string;
-      email: string;
-      phone: string;
-      shippingAddress: string;
-      deliveryArea: DeliveryArea;
-      couponCode: string | null;
-      expectedTotal: string;
-      items: BagItem[];
-    },
-    idempotencyKey: string,
-  ) =>
-    request<CheckoutOrder>("/orders/guest-checkout", {
-      method: "POST",
-      body,
-      headers: { "Idempotency-Key": idempotencyKey },
-    }),
+  // WooCommerce's draft-order flow, its expected_total check, and the
+  // disabled "Place order" button replace the idempotency key (§6).
+  guestCheckout: (order: GuestOrder, _idempotencyKey: string) =>
+    woo.placeGuestOrder(order),
   checkout: (
     token: string,
     body: {
@@ -168,12 +152,9 @@ export const storeApi = {
     },
   ) =>
     request<CheckoutOrder>("/orders/checkout", { method: "POST", token, body }),
-  products: (signal?: AbortSignal) =>
-    request<Product[]>("/products", { signal }),
-  product: (slug: string, signal?: AbortSignal) =>
-    request<Product>(`/products/${encodeURIComponent(slug)}`, { signal }),
-  categories: (signal?: AbortSignal) =>
-    request<Category[]>("/categories", { signal }),
+  products: (signal?: AbortSignal) => woo.listProducts(signal),
+  product: (slug: string, signal?: AbortSignal) => woo.getProduct(slug, signal),
+  categories: (signal?: AbortSignal) => woo.listCategories(signal),
   login: (email: string, password: string) =>
     request<TokenData>("/auth/login", {
       method: "POST",
@@ -217,10 +198,7 @@ export const storeApi = {
       body: { code, newPassword },
     }),
   reviews: (productId: string, offset = 0, signal?: AbortSignal) =>
-    request<Review[]>(
-      `/reviews?productId=${encodeURIComponent(productId)}&limit=20&offset=${offset}`,
-      { signal },
-    ),
+    woo.listReviews(productId, offset, signal),
   createReview: (
     token: string,
     productId: string,

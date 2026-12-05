@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import type { Category, Product } from "../api/store";
+import NotFoundPage from "../components/NotFoundPage";
 import ProductCard from "../components/ProductCard";
+import {
+  categoryForSlug,
+  categorySlugFromPath,
+  collectionPath,
+} from "../routes";
 import "./collection.css";
 
 type Props = {
@@ -14,8 +20,8 @@ type Props = {
   onAdd: (product: Product) => void;
 };
 
-function categoryFromUrl() {
-  return new URLSearchParams(window.location.search).get("category") ?? "all";
+function categorySlugFromUrl() {
+  return categorySlugFromPath(window.location.pathname);
 }
 
 export default function CollectionPage({
@@ -27,8 +33,10 @@ export default function CollectionPage({
   bag,
   onAdd,
 }: Props) {
-  const [categoryId, setCategoryId] = useState(categoryFromUrl);
-  const selected = categories.find((item) => item.id === categoryId);
+  const [categorySlug, setCategorySlug] = useState(categorySlugFromUrl);
+  const selected = categorySlug
+    ? categoryForSlug(categories, categorySlug)
+    : undefined;
   const activeId = selected?.id ?? "all";
   const visible = useMemo(
     () =>
@@ -39,23 +47,27 @@ export default function CollectionPage({
   );
 
   useEffect(() => {
-    const update = () => setCategoryId(categoryFromUrl());
+    const update = () => setCategorySlug(categorySlugFromUrl());
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
 
-  function chooseCategory(id: string) {
-    const url = new URL(window.location.href);
-    if (id === "all") url.searchParams.delete("category");
-    else url.searchParams.set("category", id);
-    window.history.pushState({}, "", url);
-    setCategoryId(id);
+  function chooseCategory(category: Category | null) {
+    const path = collectionPath(category);
+    window.history.pushState({}, "", path);
+    setCategorySlug(categorySlugFromPath(path));
   }
 
   const count = (id: string) =>
     id === "all"
       ? products.length
       : products.filter((product) => product.categoryId === id).length;
+
+  // An unknown category is a 404 on the server too; decide only once the
+  // categories have arrived, or every category URL would flash "not found".
+  if (categorySlug && !selected && !loading && !error) {
+    return <NotFoundPage />;
+  }
 
   return (
     <main id="main" className="collection-page">
@@ -76,7 +88,12 @@ export default function CollectionPage({
                   key={item.id}
                   className={activeId === item.id ? "selected" : ""}
                   aria-pressed={activeId === item.id}
-                  onClick={() => chooseCategory(item.id)}
+                  onClick={() =>
+                    chooseCategory(
+                      categories.find((category) => category.id === item.id) ??
+                        null,
+                    )
+                  }
                 >
                   <span>{item.categoryName}</span>
                   <span className="directory-count">{count(item.id)}</span>
@@ -123,7 +140,7 @@ export default function CollectionPage({
               {products.length > 0 && (
                 <button
                   className="text-link"
-                  onClick={() => chooseCategory("all")}
+                  onClick={() => chooseCategory(null)}
                 >
                   View all pieces <ArrowRight size={16} />
                 </button>

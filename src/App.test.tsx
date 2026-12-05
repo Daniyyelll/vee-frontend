@@ -4,8 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fallbackLandingImages, landingApi } from "./api/landing";
 import { storeApi } from "./api/store";
 import App from "./App";
+import { resetBoot } from "./boot";
 
-const productId = "11111111-1111-4111-8111-111111111111";
+// WooCommerce product IDs are integers, exposed as strings (ARCHITECTURE.md §6).
+const productId = "12";
 
 vi.mock("./catalog/useCatalog", () => ({
   useCatalog: () => ({
@@ -22,7 +24,14 @@ vi.mock("./catalog/useCatalog", () => ({
         imageUrl: null,
       },
     ],
-    categories: [{ id: "lips", categoryName: "Lip Care", description: null }],
+    categories: [
+      {
+        id: "lips",
+        categoryName: "Lip Care",
+        description: null,
+        slug: "lip-care",
+      },
+    ],
     loading: false,
     error: "",
     retry: vi.fn(),
@@ -141,7 +150,7 @@ it("keeps one shopping CTA and presents newsletter signup as a preview", () => {
     2,
   );
   expect(screen.queryByLabelText("Your email address")).toBeNull();
-  expect(screen.getByText(/Sign-up is not open yet/)).toBeTruthy();
+  expect(screen.getByText(/Newsletter is coming soon/)).toBeTruthy();
 });
 
 it("hides the header on downward scroll and reveals it on upward scroll", () => {
@@ -248,6 +257,11 @@ it("shows a product page and opens the bag after adding the product", async () =
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: "Lip Balm" })).toBeTruthy();
+  // Same form as the server's <head> title (Rank Math, separator "—").
+  expect(document.title).toBe("Lip Balm — Vee");
+  expect(
+    screen.getByRole("link", { name: "Lip Care" }).getAttribute("href"),
+  ).toBe("/collection/lip-care");
   await user.click(screen.getByRole("button", { name: "Add to bag" }));
 
   expect(screen.getByRole("dialog").classList.contains("bag-dialog")).toBe(
@@ -256,32 +270,98 @@ it("shows a product page and opens the bag after adding the product", async () =
   expect(screen.getAllByText("Lip Balm")).toHaveLength(2);
 });
 
-it("renders API landing images on the correct host", async () => {
-  window.history.replaceState({}, "", "/");
-  vi.spyOn(landingApi, "list").mockResolvedValue([
-    {
-      ...fallbackLandingImages.hero,
-      altText: "API hero image",
-    },
-    {
-      ...fallbackLandingImages.ritual,
-      imageUrl:
-        "https://example.supabase.co/storage/v1/object/public/ritual.webp",
-      smallImageUrl:
-        "https://example.supabase.co/storage/v1/object/public/ritual-640.webp",
-      altText: "API ritual image",
-    },
-  ]);
+it("shows a not-found page for a URL the storefront does not have", async () => {
+  window.history.replaceState({}, "", "/no-such-page");
+  const user = userEvent.setup();
   render(<App />);
 
-  const hero = await screen.findByRole("img", { name: "API hero image" });
-  expect(hero.getAttribute("src")).toBe("/images/vee-atelier.webp");
-  expect(hero.getAttribute("srcset")).toContain(
-    "/images/vee-atelier-640.webp 640w",
-  );
+  expect(screen.getByRole("heading", { name: "Page not found." })).toBeTruthy();
+  expect(document.title).toBe("Page not found — Vee");
+  expect(screen.queryByRole("heading", { name: /A moment/ })).toBeNull();
 
-  const ritual = screen.getByRole("img", { name: "API ritual image" });
-  expect(ritual.getAttribute("src")).toBe(
-    "https://example.supabase.co/storage/v1/object/public/ritual.webp",
+  await user.click(
+    screen.getByRole("link", { name: /Explore the collection/ }),
   );
+  expect(window.location.pathname).toBe("/collection");
+  expect(screen.queryByRole("heading", { name: "Page not found." })).toBeNull();
+});
+
+it("shows the landing images chosen in wp-admin, without asking an API", () => {
+  window.history.replaceState({}, "", "/");
+  const list = vi.spyOn(landingApi, "list");
+  document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
+    {
+      landing: {
+        hero: {
+          imageUrl:
+            "https://vee.example/wp-content/uploads/2026/12/hero-1024x683.jpg",
+          srcSet:
+            "https://vee.example/wp-content/uploads/2026/12/hero-768x512.jpg 768w, https://vee.example/wp-content/uploads/2026/12/hero-1024x683.jpg 1024w",
+          altText: "Hero chosen in wp-admin",
+          focalX: 50,
+          focalY: 20,
+        },
+        caption: "",
+      },
+    },
+  )}</script>`;
+  resetBoot();
+  render(<App />);
+
+  const hero = screen.getByRole("img", { name: "Hero chosen in wp-admin" });
+  expect(hero.getAttribute("src")).toBe(
+    "https://vee.example/wp-content/uploads/2026/12/hero-1024x683.jpg",
+  );
+  expect(hero.getAttribute("srcset")).toContain("hero-768x512.jpg 768w");
+  expect(hero.style.objectPosition).toBe("50% 20%");
+  // No ritual image chosen: the bundled one stays.
+  expect(
+    screen.getByRole("img", { name: fallbackLandingImages.ritual.altText }),
+  ).toBeTruthy();
+  // An empty caption hides it.
+  expect(screen.queryByText(/Products shown are illustrative/)).toBeNull();
+  expect(list).not.toHaveBeenCalled();
+
+  document.head.innerHTML = "";
+  resetBoot();
+});
+
+it("lets a promo message take the ribbon's place, one bar at a time", () => {
+  window.history.replaceState({}, "", "/");
+  const { unmount } = render(<App />);
+  expect(screen.getByText("The Vee collection.")).toBeTruthy();
+  unmount();
+
+  document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
+    { promo: { text: "Free delivery this week" } },
+  )}</script>`;
+  resetBoot();
+  render(<App />);
+  expect(screen.queryByText("The Vee collection.")).toBeNull();
+
+  document.head.innerHTML = "";
+  resetBoot();
+});
+
+it("hides the account button while accounts are off", () => {
+  vi.stubEnv("VITE_FEATURE_ACCOUNTS", "false");
+  render(<App />);
+
+  expect(screen.queryByLabelText("Sign in or create an account")).toBeNull();
+  vi.unstubAllEnvs();
+});
+
+it("drops bag entries saved with the old backend's UUID product ids", () => {
+  localStorage.setItem(
+    "vee-bag",
+    JSON.stringify({
+      "11111111-1111-4111-8111-111111111111": 1,
+      [productId]: 2,
+    }),
+  );
+  render(<App />);
+
+  expect(
+    screen.getByRole("button", { name: "Open bag, 2 items" }),
+  ).toBeTruthy();
 });

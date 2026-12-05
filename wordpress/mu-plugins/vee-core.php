@@ -12,13 +12,21 @@ defined( 'ABSPATH' ) || exit;
  * Egypt is absent from WooCommerce core's country-locale table, so it inherits the
  * global default where the postcode is required. Egyptian addresses do not use
  * postcodes. Shape mirrors core's own 'AE' entry.
+ *
+ * The storefront collects one full-name field: the first word becomes first_name and
+ * the rest last_name, which is empty for a one-word name. Store API checkout reads
+ * required address fields from this locale (OrderController::validate_address_fields),
+ * so last_name must not be required for EG.
  */
 add_filter(
 	'woocommerce_get_country_locale',
 	function ( $locale ) {
-		$locale['EG']['postcode'] = array(
+		$locale['EG']['postcode']  = array(
 			'required' => false,
 			'hidden'   => true,
+		);
+		$locale['EG']['last_name'] = array(
+			'required' => false,
 		);
 		return $locale;
 	}

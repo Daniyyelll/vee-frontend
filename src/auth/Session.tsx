@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { setAuthRefreshHandler } from "../api/client";
 import { storeApi } from "../api/store";
+import { accountsEnabled } from "../features";
 import type { User } from "../api/store";
 
 type Session = {
@@ -24,7 +25,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [sessionMessage, setSessionMessage] = useState("");
-  const [restoring, setRestoring] = useState(true);
+  const [restoring, setRestoring] = useState(accountsEnabled);
   const currentToken = useRef<string | null>(null);
   const generation = useRef(0);
   const refreshPromise = useRef<Promise<string | null> | null>(null);
@@ -66,6 +67,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    // Guest-only launch: no account cookie to restore, no /auth call.
+    if (!accountsEnabled()) return;
     setAuthRefreshHandler((expiredToken) => refreshSession(expiredToken));
     void refreshSession();
     return () => setAuthRefreshHandler(null);

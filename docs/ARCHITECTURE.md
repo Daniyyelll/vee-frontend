@@ -1,11 +1,14 @@
 # Vee — Architecture: headless WooCommerce on Hostinger
 
 Status: **approved** (decisions D1–D11 accepted 2026-12-04). **Phase 0 passed
-2026-12-04** (see `docs/PHASE0_SPIKE.md` results). Last updated: 2026-12-04.
+2026-12-04** (see `docs/PHASE0_SPIKE.md` results). **Phase 1 passed 2026-12-05**
+(§12.2). Last updated: 2026-12-05.
 Companion docs: `PRODUCT.md` (brand and product), `DESIGN.md` (visual system),
 `docs/PHASE0_SPIKE.md` (the first validation step).
 
-Production domain: **https://veebeauty.store**
+Production domain: **not chosen yet** (a `.com` is the aim; decided 2026-12-05).
+`veebeauty.store` below is a placeholder for it. Code and theme stay domain-agnostic
+(`home_url()`, relative paths), so the choice only blocks Phase 3.
 
 ---
 
@@ -115,7 +118,7 @@ WooCommerce 4.1.17.
 | Zone | Purpose | Browser may call? |
 |---|---|---|
 | `/wp-json/wc/store/v1/*` (Store API) | Catalog, cart, coupons, shipping rates, checkout, order receipt | ✅ public by design |
-| `/wp-json/vee/v1/*` (`vee-core`) | Landing images (launch); accounts, my orders, review writes (Phase 4) | ✅ cookie + nonce |
+| `/wp-json/vee/v1/*` (`vee-core`) | Accounts, my orders, review writes (Phase 4). Landing images and the promo need no route: boot JSON (§12.4) | ✅ cookie + nonce |
 | `/wp-json/wc/v3/*` (admin REST) | — | ❌ never; no consumer keys anywhere in the bundle |
 
 ### D4 — Authentication: WordPress HttpOnly cookies (Phase 4)
@@ -201,7 +204,7 @@ would otherwise silently re-require postcodes and break every checkout.
 | Server cart, coupons, Greater Cairo shipping | Writing reviews (needs accounts, Phase 4) |
 | **Guest** COD checkout + order receipt | Paymob (Phase 5) |
 | Reading reviews (Store API) | Custom "Delivery" role |
-| Landing images from wp-admin (`vee/v1/landing`) or bundled fallbacks | Checkout moved further into React if a fallback was used |
+| Landing images and a promo bar from wp-admin (Appearance → Customize, via boot JSON) or bundled fallbacks | Checkout moved further into React if a fallback was used |
 | Order emails over authenticated SMTP | |
 
 At launch the account UI is hidden behind a build flag (`VITE_FEATURE_ACCOUNTS`),
@@ -226,10 +229,10 @@ wp-admin (or with WooCommerce's CSV importer) and no customers or passwords migr
 | `createReview` / `updateReview` / `deleteReview` | `vee/v1/reviews` (Phase 4, verified owner) |
 | `login` / `logout` / `refresh` / `me` | `vee/v1/session` (Phase 4; `refresh` disappears) |
 | `register`, `forgotPassword`, `resetPassword`, `changePassword`, `updateProfile`, `myOrders` | `vee/v1/*` (Phase 4) |
-| `landingApi.list` | `GET /vee/v1/landing` (or boot JSON) |
+| `landingApi.list` | Boot JSON `landing` (Customize settings); no request |
 | `admin.*`, `landingApi.publish` | removed; wp-admin |
 
-Planned `vee/v1` routes: `GET landing` (launch); `session` (GET/POST/DELETE),
+Planned `vee/v1` routes (Phase 4): `session` (GET/POST/DELETE),
 `account` (GET/PATCH), `account/password` (PATCH), `account/orders` (GET),
 `password/forgot` (POST), `password/reset` (POST), `reviews` (POST/PATCH/DELETE) in
 Phase 4. Each route has an explicit `permission_callback`; none uses `__return_true`
@@ -371,16 +374,246 @@ step. Steps 1–5 need only `wordpress/fixtures/`; the Docker stack is needed fo
 | 5 | `store.ts` keeps its exported shape and delegates to `woo/*`. **Cart bridge:** the local bag is synced into the server cart with one `POST /batch` before quoting/checkout, so components stay unchanged in Phase 1 (the full D5 switch to server-cart-as-truth comes later). `VITE_FEATURE_ACCOUNTS=false` hides account UI. Vite dev proxy → `http://localhost:8097` for `/wp-json` and `/wp-content` | `npm test` and `npm run build` green |
 | 6 | No new code: place a COD order through the React UI on `localhost:3000` | Order appears in wp-admin with the correct total |
 
+### 12.2 Phase 1 results (2026-12-05)
+
+Gate met: existing component tests pass unchanged on the new adapter (they spy on
+`storeApi`, whose exported shape is kept), money table tests are green, and two COD
+orders were placed through the React UI on `localhost:3000` against WooCommerce 11.3.1.
+Order #24 (one-word name, New Cairo) stored total 180.00 = quote 180.00, status
+`processing`, and its confirmation restores from WooCommerce after a reload.
+`npm test`: 233 tests, 231 pass; the 2 failures predate Phase 1 (see open items).
+
+| Step | Result |
+|---|---|
+| 1 | `woo/money.ts`: string-only minor-unit conversion both ways; never rounds |
+| 2 | `woo/text.ts`: `DOMParser` (inert document) HTML → text |
+| 3 | `woo/mappers.ts`, `woo/delivery.ts`: Product, Category, OrderQuote, OrderReceipt, Review; D7 areas both ways |
+| 4 | `woo/client.ts`: same-origin fetch, nonce rotation + one retry, `/batch` (nonce per sub-request, chunks of 25), error-code messages, 5xx text never shown |
+| 5 | `woo/storefront.ts` + `store.ts` delegation; cart bridge; `VITE_FEATURE_ACCOUNTS`; Vite proxy |
+| 6 | E2E passed after the three fixes below |
+
+Decisions made during Phase 1:
+- **Checkout sends `expected_total`** (minor units; WooCommerce 11.3.1 rejects with 409
+  `woocommerce_rest_checkout_total_mismatch` if the total *rose*). It replaces Vee's
+  `Idempotency-Key`/`expectedTotal` pair. A total that *fell* is accepted, and the
+  confirmation shows WooCommerce's total, not the stale quote (observed live when a
+  product was repriced in wp-admin between quote and order: 250 quoted, 180 charged).
+- **One name field.** The first word is `first_name`, the rest `last_name`; `vee-core`
+  makes `last_name` optional for `EG` (checkout reads required fields from the locale).
+- **Receipt reference** = `key` + `billing_email` as a query string, kept opaque by
+  `checkout/receipt.ts`; `woo/storefront` answers 404 for any token it cannot use.
+- **Quotes before an area is chosen** use a provisional in-zone address (Cairo), valid
+  while all areas share one rate (D7). A per-area price needs the quote to take the area.
+- **Cart syncs run one at a time**: Store API `add-item` adds to a line, so overlapping
+  syncs would double quantities.
+- **Accounts flag is off unless `"true"`**: `.env.*` is git-ignored, so production builds
+  are guest-only with no configuration; Phase 4 sets the variable in CI.
+- `stockQuantity` = `add_to_cart.maximum` (purchase limit) or 0; never displayed.
+
+Found by the end-to-end run (each fixed test-first):
+1. The bag accepted only UUID product IDs, so WooCommerce IDs were dropped on reload.
+2. The receipt reference accepted only the old 64-hex token, so reloads lost the receipt.
+3. A brand-new cart reports `needs_shipping=false`, so the first sync set no address and
+   production (one effect run, unlike dev StrictMode) would have failed every first quote.
+
+Verified facts: a published product with no price arrives as `price: "0"`,
+`is_purchasable: false` (shown unavailable; no crash). Review `date_created_gmt` has no
+time zone. Fixtures added: `store-cart-empty.json`, `store-reviews-lip-balm.json`.
+
+**Resume here (next session).** Branch `phase-1-woo-adapter` is committed, not pushed;
+the owner asked to hold the merge and push for now.
+1. Done: copy from `fb742b8` kept ("Discover" label, "Newsletter is coming soon.");
+   both tests updated. "Sign-up" means accounts, which stay in Phase 4.
+2. Decided: Lip Balm stays at 100.00 locally (test data; does not matter).
+3. Done in Compose: the `wordpress` service now uses the shared env unchanged, so
+   Apache gets `WP_MEMORY_LIMIT` 256M. Confirm the effective value when the stack
+   next runs (WooCommerce → Status).
+4. Phase 2 started (§12.3).
+
+### 12.3 Phase 2 plan (agreed 2026-12-05)
+
+Same branch and working mode as Phase 1: test-first, one local commit per step,
+nothing pushed until step 5 (the owner approves the push).
+
+Hosting facts for this phase: the Hostinger plan **includes the WordPress staging
+tool** (confirmed by the owner). No domain is bought, so Phase 2 runs on a free
+temporary `*.hostingersite.com` site, which Hostinger supports for WordPress
+(<https://docs.hostinger.com/getting-started/creating-your-first-website>). That site
+is the staging site: search engines discouraged and password-protected, order emails
+to the owner only. The real domain, and the gate's two-browser check repeated on it,
+belong to Phase 3. The built-in staging tool (a copy of live) becomes useful after
+launch, for testing plugin updates against real data (R6).
+
+| Step | Deliverable | Verify |
+|---|---|---|
+| 1 | `npm run build:theme` (`--mode theme`): base `/wp-content/themes/vee/dist/`, `build.manifest`, output into `wordpress/themes/vee/dist` (git-ignored, bind-mounted locally). `public/` URLs go through `publicAsset()`; manifest icons are relative. `npm run build` unchanged for Vercel | Unit tests for `publicAsset` and landing fallbacks; manifest has one entry; built CSS/JS URLs carry the base |
+| 2 | Shell theme: reads the manifest, prints the hashed CSS/JS and icon links, one shell for every storefront route, no core block/global styles | Local stack serves the React app on `localhost:8097` |
+| 3 | React renders a not-found page for the server's 404s; category base `collection` → `/collection/{slug}`, SPA routes categories by path, old `?category=` redirected; `/cart` and `/my-account` stop rendering the home page | Unknown product → HTTP 404 with the React 404 page |
+| 4 | Rank Math `<head>` per URL + boot JSON (public catalog data only, never nonces) | `curl` shows title/OG/JSON-LD per URL; first render makes no catalog request |
+| 5 | GitHub Actions: test, `build:theme`, push `deploy-theme` and `deploy-vee-core` | **Owner approves the first push**; workflow green |
+| 6 | Staging site, Hostinger Git hookup, LiteSpeed rules (§7) | Owner in hPanel with click-by-click steps |
+| 7 | Gate (§12 table) | COD order on staging; two-browser cart check; memory ≥ 256 MB |
+
+Deploy note for step 5: Hostinger adds its own must-use plugins (for example "Preview
+Domain" on temporary domains, <https://docs.hostinger.com/wordpress/hostinger-plugins>),
+so a Git deploy must never own `wp-content/mu-plugins` itself (R9). `vee-core` deploys
+into `mu-plugins/vee-core/`, and a one-line loader file in `mu-plugins/` requires it
+(WordPress loads only top-level files in `mu-plugins`).
+
+### 12.4 Phase 2 progress
+
+**Step 1 (2026-12-05):** done as planned (`20f107a`).
+
+**Step 2 (2026-12-05):** done. `npm run test:wp` (new, `wordpress/tests/shell.test.mjs`):
+9 integration tests against the running site; `npm test` excludes them, so it never
+needs Docker. Verified in a browser on `localhost:8097` with no dev server: home,
+collection, product, bag, full-page load of `/checkout` (quote 100 + 80 = 180.00), COD
+order #28 stored as `processing`, 180.00, `EGGZ`/Giza, and the confirmation restored
+after a reload. The PHP debug log stays empty on every route. `WP_MEMORY_LIMIT` and PHP
+`memory_limit` are 256M under Apache (R10 closed locally).
+
+Theme layout: `functions.php` loads `inc/vite.php` (manifest → hashed CSS/JS, module
+script, modulepreload), `inc/head.php` (asset allow-list, icons, head cleanup) and
+`inc/routes.php` (confirmation caching/robots, checkout redirect).
+
+Decisions made in step 2:
+- **No trailing slash.** Permalink structure `/%postname%`, so WordPress's canonical URLs
+  are the URLs React already links to (`/products/lip-balm`, `/checkout`). With the
+  slash, every product link answered 301 first. Category URLs become `/collection/{slug}`.
+- **Every storefront URL is a real WordPress object.** `/collection` is WooCommerce's
+  Shop page renamed `collection`; `/order-confirmation` is a page with that slug. A
+  first version kept a list of "React-only" routes and suppressed their 404s; WordPress
+  then treated `/collection` as a missing post and Rank Math logged ~20 warnings per
+  request and printed wrong SEO tags. Pages fixed both and removed the code. Cost: the
+  pages must exist on each site (`docs/SITE_SETTINGS.md`, checked by `test:wp`).
+- **Asset allow-list.** The shell dequeues every script and style whose handle does not
+  start with `vee-` (WordPress block styles, jQuery, WooCommerce scripts, emoji), so a
+  new plugin cannot add front-end weight unnoticed. Admin bar and speculative loading
+  (WordPress 6.8+ HTML prefetch, wasted on React-handled clicks) are off.
+- **Missing build → 503**, `Retry-After: 300`, uncacheable, logged. Store API and
+  wp-admin are unaffected (verified by removing the manifest).
+- **Order confirmation** is `noindex, nofollow` and `private, no-store` (`DONOTCACHEPAGE`
+  for LiteSpeed). `/checkout` relies on WooCommerce's own `private, no-cache`.
+- **Checkout does not bounce to `/cart`** when the server cart is empty
+  (`woocommerce_checkout_redirect_empty_cart`): the bag reaches the server cart only
+  when the bridge syncs it.
+- **Coming soon off.** WooCommerce "Site visibility" was "coming soon", which served
+  guests WooCommerce's placeholder instead of the theme. Staging uses hPanel password
+  protection instead.
+- Local test data: Lip Balm stock restored to 20 after order #28 used the last unit.
+
+**Step 3 (2026-12-05):** done. `npm test` 246, `npm run test:wp` 14, all green; checked
+in a browser on `localhost:8097` (category clicks and Back, direct category URLs,
+`?category=16` → `/collection/lip-care`, not-found pages and titles, product
+breadcrumb, `/cart` → checkout). PHP debug log empty.
+
+- **One list of storefront URLs, on both sides.** `src/routes.ts` (`isStorefrontPath`)
+  and the theme's `vee_is_storefront_request()` name the same pages: home,
+  `/collection`, `/collection/{slug}`, `/products/{slug}`, `/checkout`,
+  `/order-confirmation` (plus `/profile`, `/reset-password` when accounts are on).
+  Anything else WordPress could render (posts, other pages, search, author/date
+  archives, `/page/2`, `/my-account`) answers **404**, and React shows "Page not
+  found." A 200 there would be a soft 404.
+- **The 404 is decided in `pre_handle_404`**, before the `wp` action, so Rank Math
+  prints 404 tags (`noindex`). Deciding in `template_redirect` left it printing the
+  dropped page's title and `index, follow`. At that point WooCommerce's `is_checkout()`
+  and `is_cart()` return false by design, so the gate uses `is_page()` with
+  WooCommerce's page ids.
+- **Categories by slug:** `/collection/{slug}`, the last path segment for nested
+  categories. React waits for the categories before calling a slug unknown. Old
+  `/collection?category={slug|id}` → 301 to the category, or to `/collection`.
+  `/product-category/…` is gone (404).
+- **`/cart` → 302 `/checkout`:** React has no cart page.
+- **Titles:** `pageTitle()` in `src/routes.ts` replaces the chain in `main.tsx`, which
+  had overwritten the not-found title on first load (a parent's effect runs after
+  its child's).
+
+**Step 4a (2026-12-05): boot JSON.** `inc/boot.php` prints
+`<script type="application/json" id="vee-boot">` in `<head>`. On a product page it holds
+the Store API product, produced in-process with `rest_do_request()`, so it is the exact
+JSON the browser would fetch and `mapProduct` reads it unchanged. `src/boot.ts` reads it
+once; `getProduct()` uses it for the first request for that slug only, then fetches
+(fresh stock and prices on later visits). Malformed data falls back to the API.
+Verified: the product page's first load makes no product request; the page sends no
+`Set-Cookie` (no session started, so it stays cacheable); the JSON contains no nonce.
+`JSON_HEX_TAG` keeps any `</script>` inside a value from closing the element.
+
+**Step 4b (2026-12-05): landing images and promo bar from wp-admin.** Decided with the
+owner: images and a promo message are editable without code; layout and copy stay in
+code. **Appearance → Customize → "Vee landing page"** (`inc/customizer.php`): promo
+message (≤140 characters; empty hides the bar), promo link (same-site path or http(s);
+anything else is dropped), hero and ritual images from the Media Library with an image
+description and a "keep in view when cropped" choice, and the caption (empty hides it).
+They travel in the boot JSON (`promo` on every page, `landing` on `/`), which replaces
+the planned `vee/v1/landing` route and removes the old `/api/landing-images` call (a
+PHP 404 on every view). WordPress's generated sizes become the image `srcset` (the
+browser picked the 600px copy on a 764px-wide window). The promo bar (option 1, chosen
+by the owner) sits above the header on every page, checkout included, and replaces the
+"The Vee collection." ribbon while set, so only one bar shows at a time. The asset
+allow-list skips Customize's preview, which loads its own scripts. Verified end to end
+with real settings (then removed); the promo link navigates without a reload; mobile
+layout checked at 390px. Not verified here: the Customize screen itself (needs a
+wp-admin login; owner to try).
+
+**Step 4c (2026-12-05): SEO cleanup.** Server titles now match React's ("Vee — A moment,
+just for you.", "The collection — Vee", "Lip Balm — Vee"; React's product title changed
+from "| Vee" to "— Vee"). Settings applied locally and listed in `docs/SITE_SETTINGS.md`:
+site title "Vee" and tagline, Shop page titled "The collection", Rank Math separator "—",
+homepage and product-archive title/description (reusing existing site copy; the owner
+may rewrite it in Rank Math), sitemap posts/categories off and product categories on,
+WordPress's sample post and page deleted. In code (`inc/seo.php`): the only WordPress page
+in the sitemap is `/collection`, because Rank Math cannot see the noindex/404 rules that
+live in code and listed `/cart`, `/checkout`, `/my-account` and `/order-confirmation`.
+Found on the way: Rank Math passes sitemap rows as plain database objects, not `WP_Post`;
+and it caches sitemaps as files, which only a save in wp-admin (or
+`RankMath\Sitemap\Cache::invalidate_storage()`) clears.
+
+Local commands used for the settings (run with `docker compose run --rm cli`):
+
+```sh
+wp eval '
+update_option("blogname", "Vee");
+update_option("blogdescription", "A moment, just for you.");
+$t = get_option("rank-math-options-titles");
+$t["title_separator"] = "—";
+$t["homepage_title"] = "%sitename% %sep% %sitedesc%";
+$t["homepage_description"] = "Explore Vee, a luxury cosmetics storefront inspired by the quiet beauty of nature.";
+$t["pt_product_archive_title"] = "The collection %sep% %sitename%";
+$t["pt_product_archive_description"] = "Discover the Vee collection.";
+update_option("rank-math-options-titles", $t);
+$s = get_option("rank-math-options-sitemap");
+$s["pt_post_sitemap"] = "off"; $s["tax_category_sitemap"] = "off"; $s["tax_product_cat_sitemap"] = "on";
+update_option("rank-math-options-sitemap", $s);
+wp_update_post(["ID" => wc_get_page_id("shop"), "post_title" => "The collection"]);
+\RankMath\Sitemap\Cache::invalidate_storage();'
+```
+
 ---
 
 ## 13. Open items
 
+- **Coming soon page (Phase 3, first item; or earlier if the domain goes public
+  first).** WooCommerce's coming soon page can only be redesigned with a block theme
+  (<https://woocommerce.com/document/configuring-woocommerce-settings/coming-soon-mode/customising-coming-soon-template>),
+  so Vee gets its own React page in the store's design: one switch in wp-admin,
+  logged-in staff see the real store, correct status/robots, cache purge at launch.
+  Prefer reusing WooCommerce's Site visibility switch (staff bypass, private link)
+  with our page, if that proves clean. Owner to decide: holding page only, or
+  email sign-up; social links and copy.
+- **Content pages (Phase 3).** Privacy policy, terms and returns pages are required
+  for launch, but React renders no WordPress page content and the storefront gate
+  answers 404 for other pages. They need a React page that renders the content (boot
+  JSON or `wp/v2/pages`) and an entry in both route lists.
+- **Checkout endpoints (Phase 5).** `/checkout/order-received/{id}` and
+  `/checkout/order-pay/{id}` are 404 for now; Paymob's return URL needs them served to
+  React.
+- The catalog requests `per_page=100` with no paging; page it before the 101st product.
 - SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
   JSON-LD in Phase 0 gate ⑥ without needing Yoast.
-- Category URLs: WooCommerce emits `/product-category/{slug}/`; the SPA uses
-  `/collection`. Phase 2 sets the category base so both agree (e.g.
-  `/collection/{slug}/`) before any category URL is indexed or shared, since a base
-  change later breaks links.
+- Category URLs (**decided 2026-12-05**): `/collection/{slug}` (no trailing slash; §12.4). WooCommerce's category
+  base becomes `collection` and the SPA moves from `/collection?category={slug}` to the
+  path, with the old query form redirected. Done in Phase 2 before any category URL is
+  indexed or shared, since a base change later breaks links.
 - Shell theme is a classic theme, so WP 6.9.1+ logs a `block-style-variation-styles`
   notice (Trac #61965). Phase 2's shell stops loading core block/global styles (React
   owns all styling), which removes the code path; `should_load_separate_core_block_assets`

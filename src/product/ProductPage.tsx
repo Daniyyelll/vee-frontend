@@ -4,6 +4,7 @@ import { ApiError, messageOf } from "../api/client";
 import { formatPrice, storeApi } from "../api/store";
 import type { Category, Product } from "../api/store";
 import { navigateTo } from "../navigation";
+import { collectionPath } from "../routes";
 import ProductGallery from "../components/ProductGallery";
 import ReviewsPanel from "../components/ReviewsPanel";
 import "./product.css";
@@ -56,7 +57,7 @@ export default function ProductPage({
   }, [slug, reload, onLoaded]);
 
   useEffect(() => {
-    document.title = product ? `${product.productName} | Vee` : "Vee";
+    document.title = product ? `${product.productName} — Vee` : "Vee";
   }, [product]);
 
   const category = product
@@ -75,13 +76,8 @@ export default function ProductPage({
         <ArrowRight size={14} aria-hidden="true" />
         {product && category ? (
           <a
-            href={`/collection?category=${encodeURIComponent(category.id)}`}
-            onClick={(event) =>
-              navigateTo(
-                event,
-                `/collection?category=${encodeURIComponent(category.id)}`,
-              )
-            }
+            href={collectionPath(category)}
+            onClick={(event) => navigateTo(event, collectionPath(category))}
           >
             {category.categoryName}
           </a>
