@@ -143,7 +143,7 @@ async function send<T>(path: string, options: Options, write: boolean) {
     });
     nonce = response.headers.get("Nonce") ?? nonce;
     const body: unknown = await response.json().catch(() => undefined);
-    if (!response.ok) throw toError(body, response.status);
+    if (!response.ok) throw toWooError(body, response.status);
     if (body === undefined) {
       throw new ApiError(
         "The store returned an unexpected response. Please try again.",
@@ -165,7 +165,8 @@ async function send<T>(path: string, options: Options, write: boolean) {
   }
 }
 
-function toError(body: unknown, status: number): WooApiError {
+/** Turns a Store API error body into the message a shopper should see. */
+export function toWooError(body: unknown, status: number): WooApiError {
   const data = (body ?? {}) as { code?: unknown; message?: unknown };
   const code = typeof data.code === "string" ? data.code : "";
   // 5xx messages can carry internal details (e.g. a PHP exception), so
