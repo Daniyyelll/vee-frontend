@@ -50,7 +50,8 @@ const order: CheckoutOrder = {
   deliveryArea: "New Cairo",
   guestEmail: "buyer@example.com",
   user: null,
-  receiptToken: "a".repeat(64),
+  // The Store API receipt reference: order key + billing email (D6).
+  receiptToken: "key=wc_order_abc123&billing_email=buyer%40example.com",
 };
 
 it("restores the confirmation after a reload using the tab's receipt reference", async () => {
