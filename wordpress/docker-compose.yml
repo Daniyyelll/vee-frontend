@@ -40,13 +40,10 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8097:80" # reachable from this PC only
-    environment:
-      <<: *wp-env
-      WORDPRESS_DEBUG: "1"
-      WORDPRESS_CONFIG_EXTRA: |
-        define( 'WP_DEBUG_LOG', true );
-        define( 'WP_DEBUG_DISPLAY', false ); // notices must not corrupt JSON
-        define( 'WP_ENVIRONMENT_TYPE', 'local' );
+    # Exactly the shared env. Do not override WORDPRESS_CONFIG_EXTRA here: a
+    # service-level key replaces the anchor's whole value, which once dropped
+    # WP_MEMORY_LIMIT for Apache only (risk R10).
+    environment: *wp-env
     volumes:
       - wp_core:/var/www/html
       - ./themes/vee:/var/www/html/wp-content/themes/vee
