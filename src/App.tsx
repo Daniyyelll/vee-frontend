@@ -101,8 +101,10 @@ function App() {
         return {};
       const valid: Record<string, number> = {};
       for (const [id, quantity] of Object.entries(saved)) {
+        // WooCommerce product IDs are positive integers as strings (§6).
+        // UUIDs saved by the old backend no longer name a product, so drop them.
         if (
-          /^[0-9a-f-]{36}$/i.test(id) &&
+          /^[1-9][0-9]{0,19}$/.test(id) &&
           typeof quantity === "number" &&
           Number.isInteger(quantity) &&
           quantity > 0 &&

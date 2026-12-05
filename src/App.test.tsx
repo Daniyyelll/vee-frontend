@@ -5,7 +5,8 @@ import { fallbackLandingImages, landingApi } from "./api/landing";
 import { storeApi } from "./api/store";
 import App from "./App";
 
-const productId = "11111111-1111-4111-8111-111111111111";
+// WooCommerce product IDs are integers, exposed as strings (ARCHITECTURE.md §6).
+const productId = "12";
 
 vi.mock("./catalog/useCatalog", () => ({
   useCatalog: () => ({
@@ -292,4 +293,19 @@ it("hides the account button while accounts are off", () => {
 
   expect(screen.queryByLabelText("Sign in or create an account")).toBeNull();
   vi.unstubAllEnvs();
+});
+
+it("drops bag entries saved with the old backend's UUID product ids", () => {
+  localStorage.setItem(
+    "vee-bag",
+    JSON.stringify({
+      "11111111-1111-4111-8111-111111111111": 1,
+      [productId]: 2,
+    }),
+  );
+  render(<App />);
+
+  expect(
+    screen.getByRole("button", { name: "Open bag, 2 items" }),
+  ).toBeTruthy();
 });
