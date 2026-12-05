@@ -6,7 +6,9 @@ Status: **approved** (decisions D1–D11 accepted 2026-12-04). **Phase 0 passed
 Companion docs: `PRODUCT.md` (brand and product), `DESIGN.md` (visual system),
 `docs/PHASE0_SPIKE.md` (the first validation step).
 
-Production domain: **https://veebeauty.store**
+Production domain: **not chosen yet** (a `.com` is the aim; decided 2026-12-05).
+`veebeauty.store` below is a placeholder for it. Code and theme stay domain-agnostic
+(`home_url()`, relative paths), so the choice only blocks Phase 3.
 
 ---
 
@@ -426,7 +428,37 @@ the owner asked to hold the merge and push for now.
 3. Done in Compose: the `wordpress` service now uses the shared env unchanged, so
    Apache gets `WP_MEMORY_LIMIT` 256M. Confirm the effective value when the stack
    next runs (WooCommerce → Status).
-4. Start Phase 2 (theme + pipeline, §12).
+4. Phase 2 started (§12.3).
+
+### 12.3 Phase 2 plan (agreed 2026-12-05)
+
+Same branch and working mode as Phase 1: test-first, one local commit per step,
+nothing pushed until step 5 (the owner approves the push).
+
+Hosting facts for this phase: the Hostinger plan **includes the WordPress staging
+tool** (confirmed by the owner). No domain is bought, so Phase 2 runs on a free
+temporary `*.hostingersite.com` site, which Hostinger supports for WordPress
+(<https://docs.hostinger.com/getting-started/creating-your-first-website>). That site
+is the staging site: search engines discouraged and password-protected, order emails
+to the owner only. The real domain, and the gate's two-browser check repeated on it,
+belong to Phase 3. The built-in staging tool (a copy of live) becomes useful after
+launch, for testing plugin updates against real data (R6).
+
+| Step | Deliverable | Verify |
+|---|---|---|
+| 1 | `npm run build:theme` (`--mode theme`): base `/wp-content/themes/vee/dist/`, `build.manifest`, output into `wordpress/themes/vee/dist` (git-ignored, bind-mounted locally). `public/` URLs go through `publicAsset()`; manifest icons are relative. `npm run build` unchanged for Vercel | Unit tests for `publicAsset` and landing fallbacks; manifest has one entry; built CSS/JS URLs carry the base |
+| 2 | Shell theme: reads the manifest, prints the hashed CSS/JS and icon links, one shell for every storefront route, no core block/global styles | Local stack serves the React app on `localhost:8097` |
+| 3 | Real 404s; product base `/products/`; category base `collection` → `/collection/{slug}/`, SPA routes by path, old `?category=` redirected | Unknown product → HTTP 404 with the React 404 page |
+| 4 | Rank Math `<head>` per URL + boot JSON (public catalog data only, never nonces) | `curl` shows title/OG/JSON-LD per URL; first render makes no catalog request |
+| 5 | GitHub Actions: test, `build:theme`, push `deploy-theme` and `deploy-vee-core` | **Owner approves the first push**; workflow green |
+| 6 | Staging site, Hostinger Git hookup, LiteSpeed rules (§7) | Owner in hPanel with click-by-click steps |
+| 7 | Gate (§12 table) | COD order on staging; two-browser cart check; memory ≥ 256 MB |
+
+Deploy note for step 5: Hostinger adds its own must-use plugins (for example "Preview
+Domain" on temporary domains, <https://docs.hostinger.com/wordpress/hostinger-plugins>),
+so a Git deploy must never own `wp-content/mu-plugins` itself (R9). `vee-core` deploys
+into `mu-plugins/vee-core/`, and a one-line loader file in `mu-plugins/` requires it
+(WordPress loads only top-level files in `mu-plugins`).
 
 ---
 

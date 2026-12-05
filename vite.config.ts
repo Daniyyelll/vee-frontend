@@ -7,8 +7,20 @@ export default defineConfig(({ mode }) => {
   // Local WordPress from wordpress/docker-compose.yml (ARCHITECTURE.md D10).
   // Cookies ignore ports, so localhost:3000 shares WooCommerce's session.
   const wordpress = env.VEE_WP_TARGET || "http://localhost:8097";
+  // `npm run build:theme` builds the bundle the WordPress theme serves
+  // (ARCHITECTURE.md D1): assets under the theme folder, plus a manifest the
+  // theme reads to find the hashed file names. `npm run build` is unchanged.
+  const theme = mode === "theme";
   return {
     plugins: [react()],
+    ...(theme && {
+      base: "/wp-content/themes/vee/dist/",
+      build: {
+        manifest: true,
+        outDir: "wordpress/themes/vee/dist",
+        emptyOutDir: true,
+      },
+    }),
     server: {
       proxy: {
         "/wp-json": { target: wordpress, changeOrigin: true },
