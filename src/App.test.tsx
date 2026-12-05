@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fallbackLandingImages, landingApi } from "./api/landing";
 import { storeApi } from "./api/store";
 import App from "./App";
+import { resetBoot } from "./boot";
 
 // WooCommerce product IDs are integers, exposed as strings (ARCHITECTURE.md §6).
 const productId = "12";
@@ -283,34 +284,61 @@ it("shows a not-found page for a URL the storefront does not have", async () => 
   expect(screen.queryByRole("heading", { name: "Page not found." })).toBeNull();
 });
 
-it("renders API landing images on the correct host", async () => {
+it("shows the landing images chosen in wp-admin, without asking an API", () => {
   window.history.replaceState({}, "", "/");
-  vi.spyOn(landingApi, "list").mockResolvedValue([
+  const list = vi.spyOn(landingApi, "list");
+  document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
     {
-      ...fallbackLandingImages.hero,
-      altText: "API hero image",
+      landing: {
+        hero: {
+          imageUrl:
+            "https://vee.example/wp-content/uploads/2026/12/hero-1024x683.jpg",
+          srcSet:
+            "https://vee.example/wp-content/uploads/2026/12/hero-768x512.jpg 768w, https://vee.example/wp-content/uploads/2026/12/hero-1024x683.jpg 1024w",
+          altText: "Hero chosen in wp-admin",
+          focalX: 50,
+          focalY: 20,
+        },
+        caption: "",
+      },
     },
-    {
-      ...fallbackLandingImages.ritual,
-      imageUrl:
-        "https://example.supabase.co/storage/v1/object/public/ritual.webp",
-      smallImageUrl:
-        "https://example.supabase.co/storage/v1/object/public/ritual-640.webp",
-      altText: "API ritual image",
-    },
-  ]);
+  )}</script>`;
+  resetBoot();
   render(<App />);
 
-  const hero = await screen.findByRole("img", { name: "API hero image" });
-  expect(hero.getAttribute("src")).toBe("/images/vee-atelier.webp");
-  expect(hero.getAttribute("srcset")).toContain(
-    "/images/vee-atelier-640.webp 640w",
+  const hero = screen.getByRole("img", { name: "Hero chosen in wp-admin" });
+  expect(hero.getAttribute("src")).toBe(
+    "https://vee.example/wp-content/uploads/2026/12/hero-1024x683.jpg",
   );
+  expect(hero.getAttribute("srcset")).toContain("hero-768x512.jpg 768w");
+  expect(hero.style.objectPosition).toBe("50% 20%");
+  // No ritual image chosen: the bundled one stays.
+  expect(
+    screen.getByRole("img", { name: fallbackLandingImages.ritual.altText }),
+  ).toBeTruthy();
+  // An empty caption hides it.
+  expect(screen.queryByText(/Products shown are illustrative/)).toBeNull();
+  expect(list).not.toHaveBeenCalled();
 
-  const ritual = screen.getByRole("img", { name: "API ritual image" });
-  expect(ritual.getAttribute("src")).toBe(
-    "https://example.supabase.co/storage/v1/object/public/ritual.webp",
-  );
+  document.head.innerHTML = "";
+  resetBoot();
+});
+
+it("lets a promo message take the ribbon's place, one bar at a time", () => {
+  window.history.replaceState({}, "", "/");
+  const { unmount } = render(<App />);
+  expect(screen.getByText("The Vee collection.")).toBeTruthy();
+  unmount();
+
+  document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
+    { promo: { text: "Free delivery this week" } },
+  )}</script>`;
+  resetBoot();
+  render(<App />);
+  expect(screen.queryByText("The Vee collection.")).toBeNull();
+
+  document.head.innerHTML = "";
+  resetBoot();
 });
 
 it("hides the account button while accounts are off", () => {

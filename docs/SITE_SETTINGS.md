@@ -29,6 +29,14 @@ use the wp-admin path (or hPanel's WP-CLI over SSH).
 
 Do not delete or rename the Shop, Checkout or Order confirmation pages in wp-admin.
 
+## Content, edited any time
+
+**Appearance → Customize → Vee landing page:** promo message and link, hero and ritual
+images (with image description and crop focus), image caption. Optional: empty values
+fall back to the bundled images and hide the promo bar. These are site content, not
+setup, so staging and production may differ; after **Publish**, clear the page cache
+if the change does not show.
+
 ## Staging only
 
 | Setting | Value | Why |

@@ -5,7 +5,7 @@
  * Anything missing or malformed here just means "ask the API as usual".
  */
 
-export type Boot = { product?: unknown };
+export type Boot = { product?: unknown; landing?: unknown; promo?: unknown };
 
 let boot: Boot | null = null;
 
@@ -47,4 +47,34 @@ export function takeBootProduct(slug: string): unknown {
   }
   delete data.product;
   return product;
+}
+
+export type Promo = { text: string; link: string | null };
+
+/** Same-site paths ("/collection") and http(s) URLs; never `//host`, `javascript:`… */
+function isSafeLink(link: string): boolean {
+  return /^\/(?!\/)/.test(link) || /^https?:\/\//i.test(link);
+}
+
+/** The promo message set in wp-admin (Appearance → Customize), if any. */
+export function bootPromo(): Promo | null {
+  const promo = readBoot().promo as { text?: unknown; link?: unknown } | null;
+  if (!promo || typeof promo !== "object" || typeof promo.text !== "string") {
+    return null;
+  }
+  const text = promo.text.trim();
+  if (!text) return null;
+  const link =
+    typeof promo.link === "string" && isSafeLink(promo.link.trim())
+      ? promo.link.trim()
+      : null;
+  return { text, link };
+}
+
+/** Landing settings from wp-admin, as raw data for src/api/landing.ts to check. */
+export function bootLanding(): Record<string, unknown> | null {
+  const landing = readBoot().landing;
+  return landing && typeof landing === "object" && !Array.isArray(landing)
+    ? (landing as Record<string, unknown>)
+    : null;
 }

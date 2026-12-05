@@ -118,7 +118,7 @@ WooCommerce 4.1.17.
 | Zone | Purpose | Browser may call? |
 |---|---|---|
 | `/wp-json/wc/store/v1/*` (Store API) | Catalog, cart, coupons, shipping rates, checkout, order receipt | ✅ public by design |
-| `/wp-json/vee/v1/*` (`vee-core`) | Landing images (launch); accounts, my orders, review writes (Phase 4) | ✅ cookie + nonce |
+| `/wp-json/vee/v1/*` (`vee-core`) | Accounts, my orders, review writes (Phase 4). Landing images and the promo need no route: boot JSON (§12.4) | ✅ cookie + nonce |
 | `/wp-json/wc/v3/*` (admin REST) | — | ❌ never; no consumer keys anywhere in the bundle |
 
 ### D4 — Authentication: WordPress HttpOnly cookies (Phase 4)
@@ -204,7 +204,7 @@ would otherwise silently re-require postcodes and break every checkout.
 | Server cart, coupons, Greater Cairo shipping | Writing reviews (needs accounts, Phase 4) |
 | **Guest** COD checkout + order receipt | Paymob (Phase 5) |
 | Reading reviews (Store API) | Custom "Delivery" role |
-| Landing images from wp-admin (`vee/v1/landing`) or bundled fallbacks | Checkout moved further into React if a fallback was used |
+| Landing images and a promo bar from wp-admin (Appearance → Customize, via boot JSON) or bundled fallbacks | Checkout moved further into React if a fallback was used |
 | Order emails over authenticated SMTP | |
 
 At launch the account UI is hidden behind a build flag (`VITE_FEATURE_ACCOUNTS`),
@@ -229,10 +229,10 @@ wp-admin (or with WooCommerce's CSV importer) and no customers or passwords migr
 | `createReview` / `updateReview` / `deleteReview` | `vee/v1/reviews` (Phase 4, verified owner) |
 | `login` / `logout` / `refresh` / `me` | `vee/v1/session` (Phase 4; `refresh` disappears) |
 | `register`, `forgotPassword`, `resetPassword`, `changePassword`, `updateProfile`, `myOrders` | `vee/v1/*` (Phase 4) |
-| `landingApi.list` | `GET /vee/v1/landing` (or boot JSON) |
+| `landingApi.list` | Boot JSON `landing` (Customize settings); no request |
 | `admin.*`, `landingApi.publish` | removed; wp-admin |
 
-Planned `vee/v1` routes: `GET landing` (launch); `session` (GET/POST/DELETE),
+Planned `vee/v1` routes (Phase 4): `session` (GET/POST/DELETE),
 `account` (GET/PATCH), `account/password` (PATCH), `account/orders` (GET),
 `password/forgot` (POST), `password/reset` (POST), `reviews` (POST/PATCH/DELETE) in
 Phase 4. Each route has an explicit `permission_callback`; none uses `__return_true`
@@ -528,6 +528,33 @@ breadcrumb, `/cart` → checkout). PHP debug log empty.
   had overwritten the not-found title on first load (a parent's effect runs after
   its child's).
 
+**Step 4a (2026-12-05): boot JSON.** `inc/boot.php` prints
+`<script type="application/json" id="vee-boot">` in `<head>`. On a product page it holds
+the Store API product, produced in-process with `rest_do_request()`, so it is the exact
+JSON the browser would fetch and `mapProduct` reads it unchanged. `src/boot.ts` reads it
+once; `getProduct()` uses it for the first request for that slug only, then fetches
+(fresh stock and prices on later visits). Malformed data falls back to the API.
+Verified: the product page's first load makes no product request; the page sends no
+`Set-Cookie` (no session started, so it stays cacheable); the JSON contains no nonce.
+`JSON_HEX_TAG` keeps any `</script>` inside a value from closing the element.
+
+**Step 4b (2026-12-05): landing images and promo bar from wp-admin.** Decided with the
+owner: images and a promo message are editable without code; layout and copy stay in
+code. **Appearance → Customize → "Vee landing page"** (`inc/customizer.php`): promo
+message (≤140 characters; empty hides the bar), promo link (same-site path or http(s);
+anything else is dropped), hero and ritual images from the Media Library with an image
+description and a "keep in view when cropped" choice, and the caption (empty hides it).
+They travel in the boot JSON (`promo` on every page, `landing` on `/`), which replaces
+the planned `vee/v1/landing` route and removes the old `/api/landing-images` call (a
+PHP 404 on every view). WordPress's generated sizes become the image `srcset` (the
+browser picked the 600px copy on a 764px-wide window). The promo bar (option 1, chosen
+by the owner) sits above the header on every page, checkout included, and replaces the
+"The Vee collection." ribbon while set, so only one bar shows at a time. The asset
+allow-list skips Customize's preview, which loads its own scripts. Verified end to end
+with real settings (then removed); the promo link navigates without a reload; mobile
+layout checked at 390px. Not verified here: the Customize screen itself (needs a
+wp-admin login; owner to try).
+
 ---
 
 ## 13. Open items
@@ -547,10 +574,6 @@ breadcrumb, `/cart` → checkout). PHP debug log empty.
 - **Checkout endpoints (Phase 5).** `/checkout/order-received/{id}` and
   `/checkout/order-pay/{id}` are 404 for now; Paymob's return URL needs them served to
   React.
-- Landing images still call the old `/api/landing-images` and fall back to the bundled
-  images; `vee/v1/landing` (D3) is unbuilt. Under WordPress that call is a full PHP 404
-  on every page view (seen in step 2), so step 4 replaces it (boot JSON or
-  `vee/v1/landing`).
 - The catalog requests `per_page=100` with no paging; page it before the 101st product.
 - SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
   JSON-LD in Phase 0 gate ⑥ without needing Yoast.

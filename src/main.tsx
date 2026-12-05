@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import AdminApp from "./admin/AdminApp";
+import PromoBar from "./components/PromoBar";
 import { SessionProvider } from "./auth/Session";
 import { useSession } from "./auth/Session";
 import { pageTitle } from "./routes";
@@ -40,7 +41,14 @@ function Root() {
       </main>
     );
   }
-  return admin ? <AdminApp /> : <App />;
+  return admin ? (
+    <AdminApp />
+  ) : (
+    <>
+      <PromoBar />
+      <App />
+    </>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(

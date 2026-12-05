@@ -16,6 +16,10 @@ defined( 'ABSPATH' ) || exit;
  * Runs again before head and footer output because some are enqueued late.
  */
 function vee_keep_only_theme_assets() {
+	// Customize's live preview loads its own scripts into the page; keep them.
+	if ( is_customize_preview() ) {
+		return;
+	}
 	foreach ( wp_styles()->queue as $handle ) {
 		if ( ! str_starts_with( $handle, 'vee-' ) ) {
 			wp_dequeue_style( $handle );

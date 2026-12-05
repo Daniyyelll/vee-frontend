@@ -17,7 +17,7 @@ import { accountsEnabled } from "./features";
 import { formatPrice } from "./api/store";
 import {
   fallbackLandingImages,
-  landingApi,
+  landingImagesFromBoot,
   landingImageUrl,
 } from "./api/landing";
 import type { LandingImage, LandingSlot } from "./api/landing";
@@ -34,6 +34,7 @@ import { navigateTo } from "./navigation";
 import ProfilePage from "./profile/ProfilePage";
 import ProductPage from "./product/ProductPage";
 import NotFoundPage from "./components/NotFoundPage";
+import { bootPromo } from "./boot";
 import {
   categorySlugFromPath,
   isStorefrontPath,
@@ -42,9 +43,11 @@ import {
 
 function App() {
   const [path, setPath] = useState(window.location.pathname);
-  const [landingImages, setLandingImages] = useState<
-    Record<LandingSlot, LandingImage>
-  >(fallbackLandingImages);
+  const [hasPromo] = useState(() => bootPromo() !== null);
+  // Chosen in wp-admin and embedded in the page (boot JSON); fixed for the visit.
+  const [landingImages] = useState<Record<LandingSlot, LandingImage>>(
+    landingImagesFromBoot,
+  );
   const [failedLandingImages, setFailedLandingImages] = useState<
     Record<LandingSlot, boolean>
   >({ hero: false, ritual: false });
@@ -54,26 +57,6 @@ function App() {
   const ritualImage = failedLandingImages.ritual
     ? fallbackLandingImages.ritual
     : landingImages.ritual;
-  useEffect(() => {
-    const controller = new AbortController();
-    landingApi
-      .list(controller.signal)
-      .then((items) => {
-        setFailedLandingImages({ hero: false, ritual: false });
-        setLandingImages({
-          hero:
-            items.find((item) => item.slot === "hero") ??
-            fallbackLandingImages.hero,
-          ritual:
-            items.find((item) => item.slot === "ritual") ??
-            fallbackLandingImages.ritual,
-        });
-      })
-      .catch(() => {
-        // Bundled images keep the storefront available while the API is offline.
-      });
-    return () => controller.abort();
-  }, []);
   const [placedOrder, setPlacedOrder] = useState<CheckoutOrder | null>(null);
   const { products, categories, loading, error, retry } = useCatalog();
   const session = useSession();
@@ -339,7 +322,8 @@ function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <div className="preview-ribbon">The Vee collection.</div>
+      {/* One bar at a time: a promo from wp-admin (PromoBar) replaces the ribbon. */}
+      {!hasPromo && <div className="preview-ribbon">The Vee collection.</div>}
       <header
         className={`site-header ${headerVisible ? "" : "header-hidden"} ${
           menuOpen ? "menu-open" : ""
@@ -583,7 +567,10 @@ function App() {
                   landingImageUrl(heroImage.imageUrl) ??
                   fallbackLandingImages.hero.imageUrl
                 }
-                srcSet={`${landingImageUrl(heroImage.smallImageUrl) ?? fallbackLandingImages.hero.smallImageUrl} 640w, ${landingImageUrl(heroImage.imageUrl) ?? fallbackLandingImages.hero.imageUrl} 1024w`}
+                srcSet={
+                  heroImage.srcSet ??
+                  `${landingImageUrl(heroImage.smallImageUrl) ?? fallbackLandingImages.hero.smallImageUrl} 640w, ${landingImageUrl(heroImage.imageUrl) ?? fallbackLandingImages.hero.imageUrl} 1024w`
+                }
                 style={{
                   objectPosition: `${heroImage.focalX}% ${heroImage.focalY}%`,
                 }}
@@ -705,7 +692,10 @@ function App() {
                   landingImageUrl(ritualImage.imageUrl) ??
                   fallbackLandingImages.ritual.imageUrl
                 }
-                srcSet={`${landingImageUrl(ritualImage.smallImageUrl) ?? fallbackLandingImages.ritual.smallImageUrl} 640w, ${landingImageUrl(ritualImage.imageUrl) ?? fallbackLandingImages.ritual.imageUrl} 1024w`}
+                srcSet={
+                  ritualImage.srcSet ??
+                  `${landingImageUrl(ritualImage.smallImageUrl) ?? fallbackLandingImages.ritual.smallImageUrl} 640w, ${landingImageUrl(ritualImage.imageUrl) ?? fallbackLandingImages.ritual.imageUrl} 1024w`
+                }
                 style={{
                   objectPosition: `${ritualImage.focalX}% ${ritualImage.focalY}%`,
                 }}

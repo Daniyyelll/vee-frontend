@@ -252,6 +252,35 @@ describe("boot JSON", () => {
     }
   });
 
+  it("embeds the landing settings on the landing page only", async () => {
+    const { landing } = bootOf((await page("/")).html);
+    assert.equal(typeof landing?.caption, "string", "no landing settings on /");
+    for (const slot of ["hero", "ritual"]) {
+      if (landing[slot]) {
+        assert.match(landing[slot].imageUrl, /^https?:\/\//, slot);
+        assert.equal(typeof landing[slot].altText, "string", slot);
+      }
+    }
+    for (const path of ["/collection", "/products/lip-balm"]) {
+      assert.equal(bootOf((await page(path)).html).landing, undefined, path);
+    }
+  });
+
+  it("embeds the promo message, when set, on every page", async () => {
+    const promos = [];
+    for (const path of [
+      "/",
+      "/collection",
+      "/products/lip-balm",
+      "/checkout",
+    ]) {
+      promos.push(
+        JSON.stringify(bootOf((await page(path)).html).promo ?? null),
+      );
+    }
+    assert.equal(new Set(promos).size, 1, `pages disagree: ${promos}`);
+  });
+
   it("carries no nonce or session data, so the page stays cacheable", async () => {
     const response = await get("/products/lip-balm");
     assert.equal(
