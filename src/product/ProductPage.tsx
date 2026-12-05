@@ -57,7 +57,7 @@ export default function ProductPage({
   }, [slug, reload, onLoaded]);
 
   useEffect(() => {
-    document.title = product ? `${product.productName} | Vee` : "Vee";
+    document.title = product ? `${product.productName} — Vee` : "Vee";
   }, [product]);
 
   const category = product

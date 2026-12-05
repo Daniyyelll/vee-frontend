@@ -294,3 +294,58 @@ describe("boot JSON", () => {
     }
   });
 });
+
+describe("SEO", () => {
+  async function sitemapUrls(path) {
+    const response = await get(path);
+    assert.equal(response.status, 200, path);
+    return [...(await response.text()).matchAll(/<loc>([^<]+)<\/loc>/g)]
+      .map(([, url]) => sameSitePath(url))
+      .filter((url) => !url.includes("/wp-content/uploads/"));
+  }
+
+  it("lists storefront URLs only in the sitemap", async () => {
+    const index = await sitemapUrls("/sitemap_index.xml");
+    assert.ok(index.includes("/product_cat-sitemap.xml"), `index: ${index}`);
+    assert.ok(!index.includes("/post-sitemap.xml"), "blog posts are listed");
+    assert.ok(
+      !index.includes("/category-sitemap.xml"),
+      "blog categories are listed",
+    );
+
+    const pages = await sitemapUrls("/page-sitemap.xml");
+    assert.ok(pages.includes("/collection"), `pages: ${pages}`);
+    for (const path of [
+      "/cart",
+      "/checkout",
+      "/my-account",
+      "/order-confirmation",
+    ]) {
+      assert.ok(!pages.includes(path), `${path} is in the sitemap`);
+    }
+    assert.ok(
+      (await sitemapUrls("/product-sitemap.xml")).includes(
+        "/products/lip-balm",
+      ),
+    );
+    assert.ok(
+      (await sitemapUrls("/product_cat-sitemap.xml")).includes(
+        "/collection/lip-care",
+      ),
+    );
+  });
+
+  it("titles pages the way React does", async () => {
+    for (const [path, title] of [
+      ["/collection", "The collection — Vee"],
+      ["/collection/lip-care", "Lip Care — Vee"],
+      ["/products/lip-balm", "Lip Balm — Vee"],
+    ]) {
+      const html = (await page(path)).html;
+      const actual = html
+        .match(/<title>([^<]*)<\/title>/)?.[1]
+        .replace(/&mdash;/g, "—");
+      assert.equal(actual, title, path);
+    }
+  });
+});

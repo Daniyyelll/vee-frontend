@@ -257,6 +257,8 @@ it("shows a product page and opens the bag after adding the product", async () =
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: "Lip Balm" })).toBeTruthy();
+  // Same form as the server's <head> title (Rank Math, separator "—").
+  expect(document.title).toBe("Lip Balm — Vee");
   expect(
     screen.getByRole("link", { name: "Lip Care" }).getAttribute("href"),
   ).toBe("/collection/lip-care");

@@ -555,6 +555,39 @@ with real settings (then removed); the promo link navigates without a reload; mo
 layout checked at 390px. Not verified here: the Customize screen itself (needs a
 wp-admin login; owner to try).
 
+**Step 4c (2026-12-05): SEO cleanup.** Server titles now match React's ("Vee — A moment,
+just for you.", "The collection — Vee", "Lip Balm — Vee"; React's product title changed
+from "| Vee" to "— Vee"). Settings applied locally and listed in `docs/SITE_SETTINGS.md`:
+site title "Vee" and tagline, Shop page titled "The collection", Rank Math separator "—",
+homepage and product-archive title/description (reusing existing site copy; the owner
+may rewrite it in Rank Math), sitemap posts/categories off and product categories on,
+WordPress's sample post and page deleted. In code (`inc/seo.php`): the only WordPress page
+in the sitemap is `/collection`, because Rank Math cannot see the noindex/404 rules that
+live in code and listed `/cart`, `/checkout`, `/my-account` and `/order-confirmation`.
+Found on the way: Rank Math passes sitemap rows as plain database objects, not `WP_Post`;
+and it caches sitemaps as files, which only a save in wp-admin (or
+`RankMath\Sitemap\Cache::invalidate_storage()`) clears.
+
+Local commands used for the settings (run with `docker compose run --rm cli`):
+
+```sh
+wp eval '
+update_option("blogname", "Vee");
+update_option("blogdescription", "A moment, just for you.");
+$t = get_option("rank-math-options-titles");
+$t["title_separator"] = "—";
+$t["homepage_title"] = "%sitename% %sep% %sitedesc%";
+$t["homepage_description"] = "Explore Vee, a luxury cosmetics storefront inspired by the quiet beauty of nature.";
+$t["pt_product_archive_title"] = "The collection %sep% %sitename%";
+$t["pt_product_archive_description"] = "Discover the Vee collection.";
+update_option("rank-math-options-titles", $t);
+$s = get_option("rank-math-options-sitemap");
+$s["pt_post_sitemap"] = "off"; $s["tax_category_sitemap"] = "off"; $s["tax_product_cat_sitemap"] = "on";
+update_option("rank-math-options-sitemap", $s);
+wp_update_post(["ID" => wc_get_page_id("shop"), "post_title" => "The collection"]);
+\RankMath\Sitemap\Cache::invalidate_storage();'
+```
+
 ---
 
 ## 13. Open items
