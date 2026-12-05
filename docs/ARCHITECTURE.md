@@ -418,6 +418,13 @@ Verified facts: a published product with no price arrives as `price: "0"`,
 `is_purchasable: false` (shown unavailable; no crash). Review `date_created_gmt` has no
 time zone. Fixtures added: `store-cart-empty.json`, `store-reviews-lip-balm.json`.
 
+**Resume here (next session).** Branch `phase-1-woo-adapter` is committed, not pushed.
+1. Decide the two copy-change test failures (§13, first item); then `npm test` is green.
+2. Lip Balm's local price is 100: it was changed in wp-admin during the Phase 1 run.
+   Confirm it was intended or restore 170.00. Test orders #23 and #24 left stock at 1.
+3. Fix `WP_MEMORY_LIMIT` for the `wordpress` service (§13, R10).
+4. Merge or push Phase 1, then start Phase 2 (theme + pipeline, §12).
+
 ---
 
 ## 13. Open items
