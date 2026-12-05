@@ -1,0 +1,31 @@
+[
+  {
+    "id": 52,
+    "date_created": "2026-12-05T01:26:04",
+    "formatted_date_created": "December 5, 2026",
+    "date_created_gmt": "2026-12-05T01:26:04",
+    "product_id": 12,
+    "product_name": "Lip Balm",
+    "product_permalink": "http://localhost:8097/products/lip-balm/",
+    "product_image": {
+      "id": 13,
+      "src": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm.png",
+      "thumbnail": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm-300x300.png",
+      "srcset": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm.png 1122w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-240x300.png 240w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-819x1024.png 819w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-768x960.png 768w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-600x750.png 600w",
+      "sizes": "(max-width: 1122px) 100vw, 1122px",
+      "thumbnail_srcset": "http://localhost:8097/wp-content/uploads/2026/12/lip-balm-300x300.png 300w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-150x150.png 150w, http://localhost:8097/wp-content/uploads/2026/12/lip-balm-100x100.png 100w",
+      "thumbnail_sizes": "(max-width: 300px) 100vw, 300px",
+      "name": "Lip Balm",
+      "alt": ""
+    },
+    "reviewer": "Probe &amp; Reviewer",
+    "review": "<p>Soft & light. <b>Lovely</b></p>\n",
+    "rating": 4,
+    "verified": false,
+    "reviewer_avatar_urls": {
+      "24": "https://secure.gravatar.com/avatar/5690e3071497a50d8722a926e130a6ba589023fae1e4aeb74192f6c1237b3a24?s=24&d=mm&r=g",
+      "48": "https://secure.gravatar.com/avatar/5690e3071497a50d8722a926e130a6ba589023fae1e4aeb74192f6c1237b3a24?s=48&d=mm&r=g",
+      "96": "https://secure.gravatar.com/avatar/5690e3071497a50d8722a926e130a6ba589023fae1e4aeb74192f6c1237b3a24?s=96&d=mm&r=g"
+    }
+  }
+]

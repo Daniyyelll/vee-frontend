@@ -3,6 +3,7 @@ import categoriesFixture from "../../../wordpress/fixtures/store-categories.json
 import cartFixture from "../../../wordpress/fixtures/store-cart-giza.json";
 import receiptFixture from "../../../wordpress/fixtures/store-order-receipt.json";
 import productFixture from "../../../wordpress/fixtures/store-product.json";
+import reviewsFixture from "../../../wordpress/fixtures/store-reviews-lip-balm.json";
 import { SERVICE_AREA_MESSAGE } from "./delivery";
 import {
   mapCategory,
@@ -295,6 +296,22 @@ const reviewResponse = {
 };
 
 describe("mapReview", () => {
+  // Captured in Phase 1 step 6 from a probe review on Lip Balm. Its reviewer
+  // name was stored pre-encoded, so it shows the API passes names through.
+  it("maps the captured review fixture", () => {
+    expect(reviewsFixture.map(mapReview)).toEqual([
+      {
+        id: "52",
+        rating: 4,
+        comment: "Soft & light. Lovely",
+        username: "Probe & Reviewer",
+        createdAt: "2026-12-05T01:26:04Z",
+        productId: "12",
+        userId: "",
+      },
+    ]);
+  });
+
   it("maps a Store API review", () => {
     expect(mapReview(reviewResponse)).toEqual({
       id: "7",
