@@ -2,10 +2,33 @@
 // The mapper tests pass the captured responses in wordpress/fixtures/ through
 // these types, so `tsc -b` fails if the real API stops matching them.
 
-export type WooPrices = {
-  price: string;
+// Every Store API money object carries its own currency and minor unit.
+export type WooMoney = {
   currency_code: string;
   currency_minor_unit: number;
+};
+
+export type WooPrices = WooMoney & { price: string };
+
+export type WooAddress = {
+  first_name: string;
+  last_name: string;
+  address_1: string;
+  address_2: string;
+  city: string;
+  state: string;
+  country: string;
+  phone: string;
+};
+
+// GET /order/{id}. Its items are deliberately not typed: an order item's `id`
+// is the order-item ID and its `key` is the order key, not the product ID or
+// a cart key. Read them carefully when "My orders" needs items (Phase 4).
+export type WooOrder = {
+  id: number;
+  totals: WooMoney & { total_price: string };
+  shipping_address: WooAddress;
+  billing_address: WooAddress;
 };
 
 export type WooCategory = {

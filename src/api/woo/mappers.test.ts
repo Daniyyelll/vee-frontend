@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import categoriesFixture from "../../../wordpress/fixtures/store-categories.json";
+import receiptFixture from "../../../wordpress/fixtures/store-order-receipt.json";
 import productFixture from "../../../wordpress/fixtures/store-product.json";
-import { mapCategory, mapProduct } from "./mappers";
-import type { WooProduct } from "./types";
+import { mapCategory, mapProduct, mapReceipt } from "./mappers";
+import type { WooAddress, WooOrder, WooProduct } from "./types";
 
 const lipBalmImage =
   "http://localhost:8097/wp-content/uploads/2026/12/lip-balm.png";
@@ -10,6 +11,14 @@ const lipBalmImage =
 // The return type makes tsc check the captured fixture against WooProduct.
 function product(overrides: Partial<WooProduct> = {}): WooProduct {
   return { ...productFixture, ...overrides };
+}
+
+// Same idea for WooOrder; overrides apply to the shipping address.
+function receipt(shipping: Partial<WooAddress> = {}): WooOrder {
+  return {
+    ...receiptFixture,
+    shipping_address: { ...receiptFixture.shipping_address, ...shipping },
+  };
 }
 
 describe("mapCategory", () => {
@@ -118,5 +127,44 @@ describe("mapProduct", () => {
 
   it("has an empty category id when the product has none", () => {
     expect(mapProduct(product({ categories: [] })).categoryId).toBe("");
+  });
+});
+
+describe("mapReceipt", () => {
+  it("maps the captured order receipt fixture", () => {
+    expect(mapReceipt(receipt())).toEqual({
+      orderNumber: 21,
+      totalPrice: "420.00",
+      currency: "EGP",
+      recipientName: "Test Customer",
+      recipientPhone: "01000000000",
+      shippingAddress: "12 Street 90",
+      deliveryArea: "New Cairo",
+    });
+  });
+
+  it("joins the second address line when there is one", () => {
+    expect(
+      mapReceipt(receipt({ address_2: "Apartment 4" })).shippingAddress,
+    ).toBe("12 Street 90, Apartment 4");
+  });
+
+  it("does not leave a trailing space when there is no last name", () => {
+    expect(
+      mapReceipt(receipt({ first_name: "Mona", last_name: "" })).recipientName,
+    ).toBe("Mona");
+  });
+
+  it("falls back to the billing phone when shipping has none", () => {
+    const order = receipt({ phone: "" });
+    order.billing_address = { ...order.billing_address, phone: "01111111111" };
+
+    expect(mapReceipt(order).recipientPhone).toBe("01111111111");
+  });
+
+  it("has no delivery area for an address outside the service area", () => {
+    const outside = receipt({ state: "EGALX", city: "Alexandria" });
+
+    expect(mapReceipt(outside).deliveryArea).toBeNull();
   });
 });
