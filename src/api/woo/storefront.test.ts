@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import emptyCartFixture from "../../../wordpress/fixtures/store-cart-empty.json";
 import cartFixture from "../../../wordpress/fixtures/store-cart-giza.json";
 import categoriesFixture from "../../../wordpress/fixtures/store-categories.json";
 import checkoutFixture from "../../../wordpress/fixtures/store-checkout-cod.json";
@@ -60,7 +61,8 @@ function batched(requests: Recorded[]) {
 }
 
 const giza: WooCart = cartFixture;
-const emptyCart: WooCart = { ...giza, items: [], coupons: [] };
+// A new visitor's real cart: no items, no address, so no shipping either.
+const emptyCart: WooCart = emptyCartFixture;
 const lipBalm = giza.items[0];
 
 afterEach(() => {
@@ -128,7 +130,7 @@ describe("catalog", () => {
 });
 
 describe("guestQuote", () => {
-  it("adds missing bag items in one batch and quotes the result", async () => {
+  it("gives a brand-new cart its items and an address in one batch", async () => {
     const requests = fakeStore({
       "GET /wc/store/v1/cart": () => ({ body: emptyCart }),
       "POST /wc/store/v1/batch": batch(() => ({ status: 201, body: giza })),
@@ -136,8 +138,16 @@ describe("guestQuote", () => {
 
     const quote = await guestQuote([{ productId: "12", quantity: 1 }], null);
 
+    // An empty cart reports needs_shipping=false, but it will need shipping
+    // once the items land, and the quote must include delivery.
     expect(batched(requests)).toEqual([
       { path: "/wc/store/v1/cart/add-item", body: { id: 12, quantity: 1 } },
+      {
+        path: "/wc/store/v1/cart/update-customer",
+        body: {
+          shipping_address: { country: "EG", state: "EGC", city: "Cairo" },
+        },
+      },
     ]);
     expect(quote.totalPrice).toBe("250.00");
   });

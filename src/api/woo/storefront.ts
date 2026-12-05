@@ -253,9 +253,11 @@ async function applyBag(
 
   if (customer) {
     requests.push({ path: `${STORE}/cart/update-customer`, body: customer });
-  } else if (cart.needs_shipping && !cart.has_calculated_shipping) {
+  } else if (items.length > 0 && !cart.has_calculated_shipping) {
     // Quotes come before the shopper picks an area. Every area shares one
-    // zone and rate (D7), so any in-zone address yields the right fee.
+    // zone and rate (D7), so any in-zone address yields the right fee. Judge
+    // by the bag, not cart.needs_shipping: a new cart is empty until this
+    // batch runs, so it reports needs_shipping=false.
     requests.push({
       path: `${STORE}/cart/update-customer`,
       body: { shipping_address: deliveryAreaAddress("Cairo") },
