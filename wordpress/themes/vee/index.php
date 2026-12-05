@@ -1,6 +1,7 @@
 <?php
 /**
- * Phase 0 stub shell. Phase 2 replaces the placeholder with the Vite bundle.
+ * The one template for every storefront URL, including 404s: WordPress has already
+ * set the status code; React reads the URL and renders the page.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -13,7 +14,8 @@ defined( 'ABSPATH' ) || exit;
 </head>
 <body>
 	<?php wp_body_open(); ?>
-	<div id="root"><p>Vee shell (Phase 0). React mounts here in Phase 2.</p></div>
+	<div id="root"></div>
+	<noscript>Vee needs JavaScript turned on to show the store.</noscript>
 	<?php wp_footer(); ?>
 </body>
 </html>

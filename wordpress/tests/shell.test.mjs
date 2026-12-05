@@ -1,0 +1,164 @@
+// Integration tests for the shell theme (ARCHITECTURE.md D1, §12.3 step 2).
+// They run against a live WordPress: the local Compose stack by default, or any
+// site via VEE_WP_URL (e.g. staging). Run `npm run build:theme` first locally.
+//
+//   npm run test:wp
+//   VEE_WP_URL=https://staging.example npm run test:wp
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+const site = (process.env.VEE_WP_URL || "http://localhost:8097").replace(
+  /\/$/,
+  "",
+);
+const themeBase = "/wp-content/themes/vee/dist/";
+
+function get(path) {
+  return fetch(site + path, { redirect: "manual" });
+}
+
+async function page(path) {
+  const response = await get(path);
+  return { response, html: await response.text() };
+}
+
+function sameSitePath(url) {
+  return url.startsWith(site) ? url.slice(site.length) : url;
+}
+
+/** src/href of every external script and stylesheet on the page. */
+function externalAssets(html) {
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/g)];
+  const styles = [...html.matchAll(/<link\b[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => /\brel=["']stylesheet["']/.test(tag))
+    .map((tag) => tag.match(/\bhref=["']([^"']+)["']/));
+  return [...scripts, ...styles].map((match) => sameSitePath(match[1]));
+}
+
+function assertShell(html, path) {
+  assert.match(
+    html,
+    /<div id="root"><\/div>/,
+    `${path} did not return the React shell. If it shows a "coming soon" page, ` +
+      "set WooCommerce → Settings → Site visibility to Live (docs/SITE_SETTINGS.md).",
+  );
+}
+
+describe("shell theme", () => {
+  it("serves the React shell with the built bundle", async () => {
+    const { response, html } = await page("/");
+    assert.equal(response.status, 200);
+    assertShell(html, "/");
+
+    const module = [...html.matchAll(/<script\b[^>]*>/g)]
+      .map(([tag]) => tag)
+      .find((tag) => /\btype=["']module["']/.test(tag));
+    assert.ok(module, "no module script on the page");
+    const script = sameSitePath(module.match(/\bsrc=["']([^"']+)["']/)[1]);
+    assert.ok(script.startsWith(`${themeBase}assets/`), script);
+
+    const stylesheets = externalAssets(html).filter((url) =>
+      url.endsWith(".css"),
+    );
+    assert.ok(stylesheets.length > 0, "no stylesheet on the page");
+
+    for (const [url, type] of [
+      [script, /javascript/],
+      ...stylesheets.map((url) => [url, /css/]),
+    ]) {
+      const asset = await get(url);
+      assert.equal(asset.status, 200, url);
+      assert.match(asset.headers.get("content-type") ?? "", type, url);
+    }
+  });
+
+  it("loads no WordPress or WooCommerce front-end scripts or styles", async () => {
+    const { response, html } = await page("/products/lip-balm");
+    assert.equal(response.status, 200);
+    assertShell(html, "/products/lip-balm");
+    const foreign = externalAssets(html).filter(
+      (url) => !url.startsWith(themeBase),
+    );
+    assert.deepEqual(foreign, []);
+    for (const id of [
+      "wp-block-library",
+      "global-styles",
+      "classic-theme-styles",
+      "wp-emoji",
+      "woocommerce-inline",
+      // Prefetching HTML on click is wasted: React handles navigation itself.
+      "speculationrules",
+    ]) {
+      assert.ok(!html.includes(id), `page still prints ${id}`);
+    }
+  });
+
+  it("links the icons and web manifest from the theme build", async () => {
+    const { html } = await page("/");
+    assert.match(
+      html,
+      new RegExp(
+        `<link rel="manifest" href="[^"]*${themeBase}site\\.webmanifest"`,
+      ),
+    );
+    assert.match(
+      html,
+      new RegExp(`<link rel="icon" href="[^"]*${themeBase}favicon\\.svg"`),
+    );
+  });
+
+  it("serves product pages at the URL React links to", async () => {
+    const { response, html } = await page("/products/lip-balm");
+    assert.equal(response.status, 200);
+    assertShell(html, "/products/lip-balm");
+    assert.match(html, /<meta property="og:title"/, "SEO head is missing");
+
+    const slashed = await get("/products/lip-balm/");
+    assert.equal(slashed.status, 301);
+    assert.equal(
+      sameSitePath(slashed.headers.get("location") ?? ""),
+      "/products/lip-balm",
+    );
+  });
+
+  it("serves the collection and confirmation pages", async () => {
+    for (const path of ["/collection", "/order-confirmation"]) {
+      const { response, html } = await page(path);
+      assert.equal(response.status, 200, path);
+      assertShell(html, path);
+    }
+  });
+
+  it("keeps the order confirmation out of search results", async () => {
+    const { html } = await page("/order-confirmation");
+    const robots = [...html.matchAll(/<meta name=["']robots["'][^>]*>/g)];
+    assert.equal(robots.length, 1, "expected exactly one robots meta tag");
+    assert.match(robots[0][0], /noindex/);
+  });
+
+  it("keeps order pages out of shared caches", async () => {
+    // `private` forbids shared caches (LiteSpeed, a CDN) from storing the
+    // response (RFC 9111), which is what stops one shopper's response from
+    // reaching another (ARCHITECTURE.md R2).
+    for (const path of ["/checkout", "/order-confirmation"]) {
+      const cacheControl = (await get(path)).headers.get("cache-control") ?? "";
+      assert.match(cacheControl, /\bprivate\b/, `${path}: ${cacheControl}`);
+      assert.match(cacheControl, /\bno-(cache|store)\b/, path);
+    }
+  });
+
+  it("opens checkout even when the server cart is empty", async () => {
+    // The bag lives in React until the cart bridge syncs it, so WooCommerce's
+    // empty-cart redirect to /cart must not fire.
+    const { response, html } = await page("/checkout");
+    assert.equal(response.status, 200);
+    assertShell(html, "/checkout");
+  });
+
+  it("answers an unknown product with a real 404", async () => {
+    const { response, html } = await page("/products/does-not-exist");
+    assert.equal(response.status, 404);
+    assertShell(html, "/products/does-not-exist");
+  });
+});

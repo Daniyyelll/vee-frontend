@@ -1,9 +1,14 @@
 <?php
 /**
- * Vee Shell theme setup. Phase 0 stub.
+ * Vee Shell theme: serves the React storefront from WordPress (ARCHITECTURE.md D1).
+ * WordPress resolves the URL and prints <head>; React renders the body.
  */
 
 defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/inc/vite.php';
+require_once __DIR__ . '/inc/head.php';
+require_once __DIR__ . '/inc/routes.php';
 
 add_action(
 	'after_setup_theme',

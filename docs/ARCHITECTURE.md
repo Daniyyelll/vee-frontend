@@ -448,7 +448,7 @@ launch, for testing plugin updates against real data (R6).
 |---|---|---|
 | 1 | `npm run build:theme` (`--mode theme`): base `/wp-content/themes/vee/dist/`, `build.manifest`, output into `wordpress/themes/vee/dist` (git-ignored, bind-mounted locally). `public/` URLs go through `publicAsset()`; manifest icons are relative. `npm run build` unchanged for Vercel | Unit tests for `publicAsset` and landing fallbacks; manifest has one entry; built CSS/JS URLs carry the base |
 | 2 | Shell theme: reads the manifest, prints the hashed CSS/JS and icon links, one shell for every storefront route, no core block/global styles | Local stack serves the React app on `localhost:8097` |
-| 3 | Real 404s; product base `/products/`; category base `collection` → `/collection/{slug}/`, SPA routes by path, old `?category=` redirected | Unknown product → HTTP 404 with the React 404 page |
+| 3 | React renders a not-found page for the server's 404s; category base `collection` → `/collection/{slug}`, SPA routes categories by path, old `?category=` redirected; `/cart` and `/my-account` stop rendering the home page | Unknown product → HTTP 404 with the React 404 page |
 | 4 | Rank Math `<head>` per URL + boot JSON (public catalog data only, never nonces) | `curl` shows title/OG/JSON-LD per URL; first render makes no catalog request |
 | 5 | GitHub Actions: test, `build:theme`, push `deploy-theme` and `deploy-vee-core` | **Owner approves the first push**; workflow green |
 | 6 | Staging site, Hostinger Git hookup, LiteSpeed rules (§7) | Owner in hPanel with click-by-click steps |
@@ -460,16 +460,60 @@ so a Git deploy must never own `wp-content/mu-plugins` itself (R9). `vee-core` d
 into `mu-plugins/vee-core/`, and a one-line loader file in `mu-plugins/` requires it
 (WordPress loads only top-level files in `mu-plugins`).
 
+### 12.4 Phase 2 progress
+
+**Step 1 (2026-12-05):** done as planned (`20f107a`).
+
+**Step 2 (2026-12-05):** done. `npm run test:wp` (new, `wordpress/tests/shell.test.mjs`):
+9 integration tests against the running site; `npm test` excludes them, so it never
+needs Docker. Verified in a browser on `localhost:8097` with no dev server: home,
+collection, product, bag, full-page load of `/checkout` (quote 100 + 80 = 180.00), COD
+order #28 stored as `processing`, 180.00, `EGGZ`/Giza, and the confirmation restored
+after a reload. The PHP debug log stays empty on every route. `WP_MEMORY_LIMIT` and PHP
+`memory_limit` are 256M under Apache (R10 closed locally).
+
+Theme layout: `functions.php` loads `inc/vite.php` (manifest → hashed CSS/JS, module
+script, modulepreload), `inc/head.php` (asset allow-list, icons, head cleanup) and
+`inc/routes.php` (confirmation caching/robots, checkout redirect).
+
+Decisions made in step 2:
+- **No trailing slash.** Permalink structure `/%postname%`, so WordPress's canonical URLs
+  are the URLs React already links to (`/products/lip-balm`, `/checkout`). With the
+  slash, every product link answered 301 first. Category URLs become `/collection/{slug}`.
+- **Every storefront URL is a real WordPress object.** `/collection` is WooCommerce's
+  Shop page renamed `collection`; `/order-confirmation` is a page with that slug. A
+  first version kept a list of "React-only" routes and suppressed their 404s; WordPress
+  then treated `/collection` as a missing post and Rank Math logged ~20 warnings per
+  request and printed wrong SEO tags. Pages fixed both and removed the code. Cost: the
+  pages must exist on each site (`docs/SITE_SETTINGS.md`, checked by `test:wp`).
+- **Asset allow-list.** The shell dequeues every script and style whose handle does not
+  start with `vee-` (WordPress block styles, jQuery, WooCommerce scripts, emoji), so a
+  new plugin cannot add front-end weight unnoticed. Admin bar and speculative loading
+  (WordPress 6.8+ HTML prefetch, wasted on React-handled clicks) are off.
+- **Missing build → 503**, `Retry-After: 300`, uncacheable, logged. Store API and
+  wp-admin are unaffected (verified by removing the manifest).
+- **Order confirmation** is `noindex, nofollow` and `private, no-store` (`DONOTCACHEPAGE`
+  for LiteSpeed). `/checkout` relies on WooCommerce's own `private, no-cache`.
+- **Checkout does not bounce to `/cart`** when the server cart is empty
+  (`woocommerce_checkout_redirect_empty_cart`): the bag reaches the server cart only
+  when the bridge syncs it.
+- **Coming soon off.** WooCommerce "Site visibility" was "coming soon", which served
+  guests WooCommerce's placeholder instead of the theme. Staging uses hPanel password
+  protection instead.
+- Local test data: Lip Balm stock restored to 20 after order #28 used the last unit.
+
 ---
 
 ## 13. Open items
 
 - Landing images still call the old `/api/landing-images` and fall back to the bundled
-  images; `vee/v1/landing` (D3) is unbuilt.
+  images; `vee/v1/landing` (D3) is unbuilt. Under WordPress that call is a full PHP 404
+  on every page view (seen in step 2), so step 4 replaces it (boot JSON or
+  `vee/v1/landing`).
 - The catalog requests `per_page=100` with no paging; page it before the 101st product.
 - SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
   JSON-LD in Phase 0 gate ⑥ without needing Yoast.
-- Category URLs (**decided 2026-12-05**): `/collection/{slug}/`. WooCommerce's category
+- Category URLs (**decided 2026-12-05**): `/collection/{slug}` (no trailing slash; §12.4). WooCommerce's category
   base becomes `collection` and the SPA moves from `/collection?category={slug}` to the
   path, with the old query form redirected. Done in Phase 2 before any category URL is
   indexed or shared, since a base change later breaks links.
