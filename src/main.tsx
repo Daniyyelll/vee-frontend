@@ -4,6 +4,7 @@ import App from "./App";
 import AdminApp from "./admin/AdminApp";
 import { SessionProvider } from "./auth/Session";
 import { useSession } from "./auth/Session";
+import { pageTitle } from "./routes";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-500.css";
 import "@fontsource/dm-sans/latin-600.css";
@@ -26,15 +27,7 @@ function Root() {
     const updateTitle = () => {
       document.title = admin
         ? "Vee Admin — Store workspace"
-        : window.location.pathname === "/collection"
-          ? "The collection — Vee"
-          : window.location.pathname === "/checkout"
-            ? "Checkout — Vee"
-            : window.location.pathname === "/profile"
-              ? "Your profile — Vee"
-              : window.location.pathname === "/order-confirmation"
-                ? "Order placed — Vee"
-                : "Vee — A moment, just for you.";
+        : pageTitle(window.location.pathname);
     };
     updateTitle();
     window.addEventListener("popstate", updateTitle);

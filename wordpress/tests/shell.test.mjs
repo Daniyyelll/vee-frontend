@@ -161,4 +161,64 @@ describe("shell theme", () => {
     assert.equal(response.status, 404);
     assertShell(html, "/products/does-not-exist");
   });
+
+  it("serves categories at /collection/{slug}", async () => {
+    const { response, html } = await page("/collection/lip-care");
+    assert.equal(response.status, 200);
+    assertShell(html, "/collection/lip-care");
+    assert.match(
+      html,
+      /<link rel="canonical" href="[^"]*\/collection\/lip-care"/,
+    );
+
+    assert.equal((await get("/collection/no-such-category")).status, 404);
+    assert.equal((await get("/product-category/lip-care")).status, 404);
+  });
+
+  it("redirects the old ?category= links to the category URL", async () => {
+    for (const [from, to] of [
+      ["/collection?category=lip-care", "/collection/lip-care"],
+      ["/collection?category=no-such-category", "/collection"],
+    ]) {
+      const response = await get(from);
+      assert.equal(response.status, 301, from);
+      assert.equal(sameSitePath(response.headers.get("location") ?? ""), to);
+    }
+  });
+
+  it("answers WordPress content outside the storefront with a 404", async () => {
+    // React has no page for these, so a 200 would be a "soft 404".
+    for (const path of [
+      "/sample-page",
+      "/hello-world",
+      "/my-account",
+      "/?s=lip",
+      "/page/2",
+      "/author/vee-admin",
+    ]) {
+      const { response, html } = await page(path);
+      assert.equal(response.status, 404, path);
+      assertShell(html, path);
+      // The SEO head must describe a 404 too, not the dropped page.
+      assert.match(html, /<meta name="robots" content="[^"]*noindex/, path);
+    }
+  });
+
+  it("sends the cart page to checkout", async () => {
+    const response = await get("/cart");
+    assert.equal(response.status, 302);
+    assert.equal(
+      sameSitePath(response.headers.get("location") ?? ""),
+      "/checkout",
+    );
+  });
+
+  it("leaves robots.txt and the sitemap alone", async () => {
+    const robots = await get("/robots.txt");
+    assert.equal(robots.status, 200);
+    assert.match(robots.headers.get("content-type") ?? "", /text\/plain/);
+    const sitemap = await get("/sitemap_index.xml");
+    assert.equal(sitemap.status, 200);
+    assert.match(sitemap.headers.get("content-type") ?? "", /xml/);
+  });
 });

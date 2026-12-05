@@ -502,10 +502,51 @@ Decisions made in step 2:
   protection instead.
 - Local test data: Lip Balm stock restored to 20 after order #28 used the last unit.
 
+**Step 3 (2026-12-05):** done. `npm test` 246, `npm run test:wp` 14, all green; checked
+in a browser on `localhost:8097` (category clicks and Back, direct category URLs,
+`?category=16` → `/collection/lip-care`, not-found pages and titles, product
+breadcrumb, `/cart` → checkout). PHP debug log empty.
+
+- **One list of storefront URLs, on both sides.** `src/routes.ts` (`isStorefrontPath`)
+  and the theme's `vee_is_storefront_request()` name the same pages: home,
+  `/collection`, `/collection/{slug}`, `/products/{slug}`, `/checkout`,
+  `/order-confirmation` (plus `/profile`, `/reset-password` when accounts are on).
+  Anything else WordPress could render (posts, other pages, search, author/date
+  archives, `/page/2`, `/my-account`) answers **404**, and React shows "Page not
+  found." A 200 there would be a soft 404.
+- **The 404 is decided in `pre_handle_404`**, before the `wp` action, so Rank Math
+  prints 404 tags (`noindex`). Deciding in `template_redirect` left it printing the
+  dropped page's title and `index, follow`. At that point WooCommerce's `is_checkout()`
+  and `is_cart()` return false by design, so the gate uses `is_page()` with
+  WooCommerce's page ids.
+- **Categories by slug:** `/collection/{slug}`, the last path segment for nested
+  categories. React waits for the categories before calling a slug unknown. Old
+  `/collection?category={slug|id}` → 301 to the category, or to `/collection`.
+  `/product-category/…` is gone (404).
+- **`/cart` → 302 `/checkout`:** React has no cart page.
+- **Titles:** `pageTitle()` in `src/routes.ts` replaces the chain in `main.tsx`, which
+  had overwritten the not-found title on first load (a parent's effect runs after
+  its child's).
+
 ---
 
 ## 13. Open items
 
+- **Coming soon page (Phase 3, first item; or earlier if the domain goes public
+  first).** WooCommerce's coming soon page can only be redesigned with a block theme
+  (<https://woocommerce.com/document/configuring-woocommerce-settings/coming-soon-mode/customising-coming-soon-template>),
+  so Vee gets its own React page in the store's design: one switch in wp-admin,
+  logged-in staff see the real store, correct status/robots, cache purge at launch.
+  Prefer reusing WooCommerce's Site visibility switch (staff bypass, private link)
+  with our page, if that proves clean. Owner to decide: holding page only, or
+  email sign-up; social links and copy.
+- **Content pages (Phase 3).** Privacy policy, terms and returns pages are required
+  for launch, but React renders no WordPress page content and the storefront gate
+  answers 404 for other pages. They need a React page that renders the content (boot
+  JSON or `wp/v2/pages`) and an entry in both route lists.
+- **Checkout endpoints (Phase 5).** `/checkout/order-received/{id}` and
+  `/checkout/order-pay/{id}` are 404 for now; Paymob's return URL needs them served to
+  React.
 - Landing images still call the old `/api/landing-images` and fall back to the bundled
   images; `vee/v1/landing` (D3) is unbuilt. Under WordPress that call is a full PHP 404
   on every page view (seen in step 2), so step 4 replaces it (boot JSON or

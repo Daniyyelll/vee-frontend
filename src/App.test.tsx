@@ -23,7 +23,14 @@ vi.mock("./catalog/useCatalog", () => ({
         imageUrl: null,
       },
     ],
-    categories: [{ id: "lips", categoryName: "Lip Care", description: null }],
+    categories: [
+      {
+        id: "lips",
+        categoryName: "Lip Care",
+        description: null,
+        slug: "lip-care",
+      },
+    ],
     loading: false,
     error: "",
     retry: vi.fn(),
@@ -249,12 +256,31 @@ it("shows a product page and opens the bag after adding the product", async () =
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: "Lip Balm" })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Lip Care" }).getAttribute("href"),
+  ).toBe("/collection/lip-care");
   await user.click(screen.getByRole("button", { name: "Add to bag" }));
 
   expect(screen.getByRole("dialog").classList.contains("bag-dialog")).toBe(
     true,
   );
   expect(screen.getAllByText("Lip Balm")).toHaveLength(2);
+});
+
+it("shows a not-found page for a URL the storefront does not have", async () => {
+  window.history.replaceState({}, "", "/no-such-page");
+  const user = userEvent.setup();
+  render(<App />);
+
+  expect(screen.getByRole("heading", { name: "Page not found." })).toBeTruthy();
+  expect(document.title).toBe("Page not found — Vee");
+  expect(screen.queryByRole("heading", { name: /A moment/ })).toBeNull();
+
+  await user.click(
+    screen.getByRole("link", { name: /Explore the collection/ }),
+  );
+  expect(window.location.pathname).toBe("/collection");
+  expect(screen.queryByRole("heading", { name: "Page not found." })).toBeNull();
 });
 
 it("renders API landing images on the correct host", async () => {

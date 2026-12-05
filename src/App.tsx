@@ -33,16 +33,12 @@ import QuantityInput from "./components/QuantityInput";
 import { navigateTo } from "./navigation";
 import ProfilePage from "./profile/ProfilePage";
 import ProductPage from "./product/ProductPage";
-
-function productSlugFromPath(path: string) {
-  const match = path.match(/^\/products\/([^/]+)$/);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return null;
-  }
-}
+import NotFoundPage from "./components/NotFoundPage";
+import {
+  categorySlugFromPath,
+  isStorefrontPath,
+  productSlugFromPath,
+} from "./routes";
 
 function App() {
   const [path, setPath] = useState(window.location.pathname);
@@ -546,7 +542,7 @@ function App() {
           onSignIn={() => setPanel("account")}
           onLoaded={setPageProduct}
         />
-      ) : path === "/collection" ? (
+      ) : path === "/collection" || categorySlugFromPath(path) ? (
         <CollectionPage
           categories={categories}
           products={products}
@@ -556,6 +552,8 @@ function App() {
           bag={bag}
           onAdd={addToBag}
         />
+      ) : !isStorefrontPath(path) ? (
+        <NotFoundPage />
       ) : (
         <main id="main">
           <section className="hero" aria-labelledby="hero-title">

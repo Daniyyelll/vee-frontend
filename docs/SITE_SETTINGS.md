@@ -20,6 +20,7 @@ use the wp-admin path (or hPanel's WP-CLI over SSH).
 | Site visibility | **Live** | WooCommerce → Settings → Site visibility | `wp option update woocommerce_coming_soon no` | Guests get WooCommerce's "coming soon" page instead of the store | every shell check (message names this setting) |
 | Permalinks | Custom structure **`/%postname%`** (no trailing slash) | Settings → Permalinks | `wp rewrite structure '/%postname%'` then `wp rewrite flush` | Every product link React renders answers 301 first | serves product pages at the URL React links to |
 | Product base | **`/products`** | Settings → Permalinks → Product permalinks → Custom base | (wp-admin) | Product URLs don't match `/products/{slug}` | serves product pages at the URL React links to |
+| Product category base | **`collection`** → `/collection/{slug}` | Settings → Permalinks → Product permalinks → Product category base | `wp option patch update woocommerce_permalinks category_base collection` then `wp rewrite flush` | Category links from React are 404s | serves categories at /collection/{slug} |
 | Shop page slug | **`collection`** | Pages → Shop → Quick Edit → Slug | `wp post update $(wp option get woocommerce_shop_page_id) --post_name=collection` | `/collection` is a 404 | serves the collection and confirmation pages |
 | Order confirmation page | Published page, slug **`order-confirmation`** (empty content) | Pages → Add New | `wp post create --post_type=page --post_status=publish --post_title='Order confirmation' --post_name=order-confirmation` | `/order-confirmation` is a 404 after every order | serves the collection and confirmation pages |
 | Plugins | WooCommerce, Rank Math SEO | Plugins | `wp plugin install woocommerce seo-by-rank-math --activate` | No store / no SEO `<head>` | serves product pages (og:title) |
@@ -38,5 +39,7 @@ Do not delete or rename the Shop, Checkout or Order confirmation pages in wp-adm
 
 ## Set in later steps
 
-- Product category base `collection` (`/collection/{slug}`): Phase 2 step 3.
+- Rank Math sitemap: posts and pages other than the storefront are 404s, so they leave
+  the sitemap and product categories join it; delete WordPress's sample post and page
+  (Phase 2 step 4).
 - LiteSpeed Cache rules (ARCHITECTURE.md §7): Phase 2 step 6.
