@@ -129,3 +129,17 @@ describe("account session", () => {
     expect(session.token).toBeNull();
   });
 });
+
+it("does not try to restore a session while accounts are off", () => {
+  vi.stubEnv("VITE_FEATURE_ACCOUNTS", "false");
+  const refresh = vi.spyOn(storeApi, "refresh");
+  render(
+    <SessionProvider>
+      <Probe />
+    </SessionProvider>,
+  );
+
+  expect(refresh).not.toHaveBeenCalled();
+  expect(session.restoring).toBe(false);
+  vi.unstubAllEnvs();
+});

@@ -4,6 +4,7 @@ import { messageOf } from "../api/client";
 import { storeApi } from "../api/store";
 import type { Review } from "../api/store";
 import { useSession } from "../auth/Session";
+import { accountsEnabled } from "../features";
 
 export default function ReviewsPanel({
   productId,
@@ -224,59 +225,59 @@ export default function ReviewsPanel({
           {success}
         </p>
       )}
-      {!user ? (
-        <button className="text-link" onClick={onSignIn}>
-          Sign in to write a review
-        </button>
-      ) : (
-        (!hasOwnReview || editing) && (
-          <form
-            className="review-form"
-            key={editing?.id ?? "new"}
-            onSubmit={submit}
-            aria-busy={busy}
-          >
-            <h4>{editing ? "Edit your review" : "Share your experience"}</h4>
-            <fieldset disabled={busy}>
-              <label>
-                Rating
-                <select name="rating" defaultValue={editing?.rating ?? 5}>
-                  {[5, 4, 3, 2, 1].map((rating) => (
-                    <option key={rating} value={rating}>
-                      {rating} out of 5
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Your review
-                <textarea
-                  name="comment"
-                  required
-                  maxLength={5000}
-                  rows={4}
-                  defaultValue={editing?.comment ?? ""}
-                />
-              </label>
-              <div className="review-actions">
-                <button className="solid-link" type="submit" disabled={busy}>
-                  {busy ? "Saving…" : editing ? "Save review" : "Post review"}
-                </button>
-                {editing && (
-                  <button
-                    type="button"
-                    className="text-link"
-                    disabled={busy}
-                    onClick={() => setEditing(null)}
-                  >
-                    Cancel editing
+      {!user
+        ? accountsEnabled() && (
+            <button className="text-link" onClick={onSignIn}>
+              Sign in to write a review
+            </button>
+          )
+        : (!hasOwnReview || editing) && (
+            <form
+              className="review-form"
+              key={editing?.id ?? "new"}
+              onSubmit={submit}
+              aria-busy={busy}
+            >
+              <h4>{editing ? "Edit your review" : "Share your experience"}</h4>
+              <fieldset disabled={busy}>
+                <label>
+                  Rating
+                  <select name="rating" defaultValue={editing?.rating ?? 5}>
+                    {[5, 4, 3, 2, 1].map((rating) => (
+                      <option key={rating} value={rating}>
+                        {rating} out of 5
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Your review
+                  <textarea
+                    name="comment"
+                    required
+                    maxLength={5000}
+                    rows={4}
+                    defaultValue={editing?.comment ?? ""}
+                  />
+                </label>
+                <div className="review-actions">
+                  <button className="solid-link" type="submit" disabled={busy}>
+                    {busy ? "Saving…" : editing ? "Save review" : "Post review"}
                   </button>
-                )}
-              </div>
-            </fieldset>
-          </form>
-        )
-      )}
+                  {editing && (
+                    <button
+                      type="button"
+                      className="text-link"
+                      disabled={busy}
+                      onClick={() => setEditing(null)}
+                    >
+                      Cancel editing
+                    </button>
+                  )}
+                </div>
+              </fieldset>
+            </form>
+          )}
     </section>
   );
 }

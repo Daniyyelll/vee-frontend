@@ -89,3 +89,17 @@ it("keeps the review draft and exposes the backend purchase restriction", async 
   ).toBe("Comforting");
   expect(create).toHaveBeenCalledWith("credential", "product", 5, "Comforting");
 });
+
+it("shows reviews without a sign-in prompt while accounts are off", async () => {
+  vi.stubEnv("VITE_FEATURE_ACCOUNTS", "false");
+  vi.spyOn(storeApi, "reviews").mockResolvedValue([review]);
+  render(
+    <SessionProvider>
+      <Probe />
+    </SessionProvider>,
+  );
+
+  expect(await screen.findByText("Comforting")).toBeTruthy();
+  expect(screen.queryByText("Sign in to write a review")).toBeNull();
+  vi.unstubAllEnvs();
+});

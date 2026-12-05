@@ -25,6 +25,7 @@ import { navigateTo } from "../navigation";
 import { estimatedDeliveryDate } from "./deliveryDate";
 import { clearReceipt, readReceipt } from "./receipt";
 import "./checkout.css";
+import { accountsEnabled } from "../features";
 
 type Props = {
   bag: Record<string, number>;
@@ -35,6 +36,11 @@ type Props = {
 
 function money(value: string, currency: string) {
   return formatPrice({ price: value, currency });
+}
+
+// "How would you like to checkout?" is step 01 only while accounts exist.
+function stepNumber(index: number) {
+  return String(index + (accountsEnabled() ? 1 : 0)).padStart(2, "0");
 }
 
 export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
@@ -324,97 +330,99 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
             </h1>
             <p>A few details, and your little ritual is on its way.</p>
           </div>
-          <section
-            className="checkout-section"
-            aria-labelledby="checkout-way-title"
-          >
-            <div className="checkout-section-title">
-              <span>01</span>
-              <h2 id="checkout-way-title">How would you like to checkout?</h2>
-            </div>
-            <div className="checkout-choices">
-              <button
-                className={`checkout-choice ${mode === "guest" ? "selected" : ""}`}
-                type="button"
-                onClick={() => setMode("guest")}
-                aria-pressed={mode === "guest"}
-              >
-                <span className="checkout-choice-top">
-                  <strong>Checkout as guest</strong>
-                  <span className="choice-indicator" aria-hidden="true">
-                    {!account && <Check size={14} />}
-                  </span>
-                </span>
-                <small>
-                  No account needed. We’ll send your order details by email.
-                </small>
-              </button>
-              <button
-                className={`checkout-choice ${mode === "account" ? "selected" : ""}`}
-                type="button"
-                onClick={() => setMode("account")}
-                aria-pressed={mode === "account"}
-              >
-                <span className="checkout-choice-top">
-                  <strong>
-                    {session.token ? "Use my account" : "Sign in to checkout"}
-                  </strong>
-                  <span className="choice-indicator" aria-hidden="true">
-                    {account && <Check size={14} />}
-                  </span>
-                </span>
-                <small>Use your saved cart and account details.</small>
-              </button>
-            </div>
-            {mode === "account" && !session.token && (
-              <form
-                className="checkout-signin"
-                aria-label="Sign in to your account"
-                onSubmit={signIn}
-              >
-                <label>
-                  Email{" "}
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    value={loginEmail}
-                    onChange={(event) => setLoginEmail(event.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Password{" "}
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    value={loginPassword}
-                    onChange={(event) => setLoginPassword(event.target.value)}
-                    required
-                  />
-                </label>
-                {loginError && (
-                  <p className="checkout-error" role="alert">
-                    {loginError}
-                  </p>
-                )}
+          {accountsEnabled() && (
+            <section
+              className="checkout-section"
+              aria-labelledby="checkout-way-title"
+            >
+              <div className="checkout-section-title">
+                <span>01</span>
+                <h2 id="checkout-way-title">How would you like to checkout?</h2>
+              </div>
+              <div className="checkout-choices">
                 <button
-                  type="submit"
-                  className="checkout-outline-button"
-                  disabled={signingIn}
+                  className={`checkout-choice ${mode === "guest" ? "selected" : ""}`}
+                  type="button"
+                  onClick={() => setMode("guest")}
+                  aria-pressed={mode === "guest"}
                 >
-                  {signingIn ? "Signing in…" : "Sign in"}{" "}
-                  <ArrowRight size={15} />
+                  <span className="checkout-choice-top">
+                    <strong>Checkout as guest</strong>
+                    <span className="choice-indicator" aria-hidden="true">
+                      {!account && <Check size={14} />}
+                    </span>
+                  </span>
+                  <small>
+                    No account needed. We’ll send your order details by email.
+                  </small>
                 </button>
-              </form>
-            )}
-          </section>
+                <button
+                  className={`checkout-choice ${mode === "account" ? "selected" : ""}`}
+                  type="button"
+                  onClick={() => setMode("account")}
+                  aria-pressed={mode === "account"}
+                >
+                  <span className="checkout-choice-top">
+                    <strong>
+                      {session.token ? "Use my account" : "Sign in to checkout"}
+                    </strong>
+                    <span className="choice-indicator" aria-hidden="true">
+                      {account && <Check size={14} />}
+                    </span>
+                  </span>
+                  <small>Use your saved cart and account details.</small>
+                </button>
+              </div>
+              {mode === "account" && !session.token && (
+                <form
+                  className="checkout-signin"
+                  aria-label="Sign in to your account"
+                  onSubmit={signIn}
+                >
+                  <label>
+                    Email{" "}
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      value={loginEmail}
+                      onChange={(event) => setLoginEmail(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Password{" "}
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                      required
+                    />
+                  </label>
+                  {loginError && (
+                    <p className="checkout-error" role="alert">
+                      {loginError}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="checkout-outline-button"
+                    disabled={signingIn}
+                  >
+                    {signingIn ? "Signing in…" : "Sign in"}{" "}
+                    <ArrowRight size={15} />
+                  </button>
+                </form>
+              )}
+            </section>
+          )}
           <form id="checkout-order-form" onSubmit={placeOrder} noValidate>
             <section
               className="checkout-section"
               aria-labelledby="delivery-title"
             >
               <div className="checkout-section-title">
-                <span>02</span>
+                <span>{stepNumber(1)}</span>
                 <h2 id="delivery-title">Delivery details</h2>
               </div>
               <p className="checkout-section-note">
@@ -608,7 +616,7 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
               aria-labelledby="payment-title"
             >
               <div className="checkout-section-title">
-                <span>03</span>
+                <span>{stepNumber(2)}</span>
                 <h2 id="payment-title">Payment</h2>
               </div>
               <div className="payment-card">

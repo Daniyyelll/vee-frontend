@@ -371,3 +371,28 @@ it("counts only Sunday through Thursday for the delivery estimate", () => {
     new Date(2026, 9, 6).toDateString(),
   );
 });
+
+it("offers only guest checkout while accounts are off", async () => {
+  vi.stubEnv("VITE_FEATURE_ACCOUNTS", "false");
+  const guestQuote = vi.spyOn(storeApi, "guestQuote").mockResolvedValue(quote);
+  render(
+    <SessionProvider>
+      <CheckoutPage
+        bag={{ [product.id]: 2 }}
+        setBag={vi.fn()}
+        products={[product]}
+        onPlaced={vi.fn()}
+      />
+    </SessionProvider>,
+  );
+
+  await waitFor(() => expect(guestQuote).toHaveBeenCalled());
+  expect(
+    screen.queryByRole("button", { name: /Sign in to checkout/ }),
+  ).toBeNull();
+  expect(screen.queryByText("How would you like to checkout?")).toBeNull();
+  expect(screen.getByText("01").parentElement?.textContent).toContain(
+    "Delivery",
+  );
+  vi.unstubAllEnvs();
+});

@@ -285,3 +285,11 @@ it("renders API landing images on the correct host", async () => {
     "https://example.supabase.co/storage/v1/object/public/ritual.webp",
   );
 });
+
+it("hides the account button while accounts are off", () => {
+  vi.stubEnv("VITE_FEATURE_ACCOUNTS", "false");
+  render(<App />);
+
+  expect(screen.queryByLabelText("Sign in or create an account")).toBeNull();
+  vi.unstubAllEnvs();
+});

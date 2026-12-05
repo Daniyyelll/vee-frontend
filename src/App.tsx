@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCatalog } from "./catalog/useCatalog";
 import { useSession } from "./auth/Session";
+import { accountsEnabled } from "./features";
 import { formatPrice } from "./api/store";
 import {
   fallbackLandingImages,
@@ -328,7 +329,7 @@ function App() {
       />
     );
   }
-  if (path === "/profile") {
+  if (path === "/profile" && accountsEnabled()) {
     return <ProfilePage />;
   }
   if (path === "/order-confirmation") {
@@ -405,13 +406,15 @@ function App() {
               <UserRound size={19} />
             </a>
           ) : (
-            <button
-              className="icon-button"
-              aria-label="Sign in or create an account"
-              onClick={() => setPanel("account")}
-            >
-              <UserRound size={19} />
-            </button>
+            accountsEnabled() && (
+              <button
+                className="icon-button"
+                aria-label="Sign in or create an account"
+                onClick={() => setPanel("account")}
+              >
+                <UserRound size={19} />
+              </button>
+            )
           )}
           <button
             className="icon-button"
