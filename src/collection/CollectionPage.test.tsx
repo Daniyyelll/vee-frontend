@@ -54,18 +54,26 @@ it("filters the live catalog by category and restores selection from the URL", a
   );
 
   expect(
-    screen.getByRole("link", { name: "View Lip Balm" }).getAttribute("href"),
+    screen
+      .getByRole("link", { name: "Discover Lip Balm" })
+      .getAttribute("href"),
   ).toBe("/products/lip-balm");
-  expect(screen.getByRole("link", { name: "View Face Cream" })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Discover Face Cream" }),
+  ).toBeTruthy();
   await user.click(screen.getByRole("button", { name: /Lip Care/ }));
   expect(window.location.search).toBe("?category=lips");
-  expect(screen.queryByRole("link", { name: "View Face Cream" })).toBeNull();
+  expect(
+    screen.queryByRole("link", { name: "Discover Face Cream" }),
+  ).toBeNull();
   await user.click(screen.getByRole("button", { name: "Add Lip Balm to bag" }));
   expect(add).toHaveBeenCalledWith(products[0]);
 
   window.history.replaceState({}, "", "/collection?category=skin");
   fireEvent.popState(window);
-  expect(screen.getByRole("link", { name: "View Face Cream" })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Discover Face Cream" }),
+  ).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "Add Face Cream to bag" }),
   ).toHaveProperty("disabled", true);

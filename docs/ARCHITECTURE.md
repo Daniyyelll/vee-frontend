@@ -418,24 +418,26 @@ Verified facts: a published product with no price arrives as `price: "0"`,
 `is_purchasable: false` (shown unavailable; no crash). Review `date_created_gmt` has no
 time zone. Fixtures added: `store-cart-empty.json`, `store-reviews-lip-balm.json`.
 
-**Resume here (next session).** Branch `phase-1-woo-adapter` is committed, not pushed.
-1. Decide the two copy-change test failures (§13, first item); then `npm test` is green.
-2. Lip Balm's local price is 100: it was changed in wp-admin during the Phase 1 run.
-   Confirm it was intended or restore 170.00. Test orders #23 and #24 left stock at 1.
-3. Fix `WP_MEMORY_LIMIT` for the `wordpress` service (§13, R10).
-4. Merge or push Phase 1, then start Phase 2 (theme + pipeline, §12).
+**Resume here (next session).** Branch `phase-1-woo-adapter` is committed, not pushed;
+the owner asked to hold the merge and push for now.
+1. Done: card label "View" → "Discover" kept; `CollectionPage.test.tsx` updated.
+   Pending: the newsletter test (§13, first item).
+2. Decided: Lip Balm stays at 100.00 locally (test data; does not matter).
+3. Done in Compose: the `wordpress` service now uses the shared env unchanged, so
+   Apache gets `WP_MEMORY_LIMIT` 256M. Confirm the effective value when the stack
+   next runs (WooCommerce → Status).
+4. Start Phase 2 (theme + pipeline, §12).
 
 ---
 
 ## 13. Open items
 
-- Two component tests fail since `fb742b8` changed page copy (newsletter "Sign-up is not
-  open yet" removed; card label "View" → "Discover"). Update the tests or restore the copy.
+- One component test fails since `fb742b8` changed the newsletter copy ("Sign-up is not
+  open yet" → "Newsletter is coming soon."). The owner said sign-up should be open;
+  what "open" means (newsletter vs. accounts) is to be confirmed before the test changes.
 - Landing images still call the old `/api/landing-images` and fall back to the bundled
   images; `vee/v1/landing` (D3) is unbuilt.
 - The catalog requests `per_page=100` with no paging; page it before the 101st product.
-- `wordpress/docker-compose.yml`: the `wordpress` service's `WORDPRESS_CONFIG_EXTRA`
-  omits `WP_MEMORY_LIMIT`, so Apache runs below 256 MB (R10); only `cli` has it.
 - SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
   JSON-LD in Phase 0 gate ⑥ without needing Yoast.
 - Category URLs: WooCommerce emits `/product-category/{slug}/`; the SPA uses
