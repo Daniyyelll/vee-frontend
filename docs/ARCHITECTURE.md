@@ -1,7 +1,8 @@
 # Vee — Architecture: headless WooCommerce on Hostinger
 
 Status: **approved** (decisions D1–D11 accepted 2026-12-04). **Phase 0 passed
-2026-12-04** (see `docs/PHASE0_SPIKE.md` results). Last updated: 2026-12-04.
+2026-12-04** (see `docs/PHASE0_SPIKE.md` results). **Phase 1 passed 2026-12-05**
+(§12.2). Last updated: 2026-12-05.
 Companion docs: `PRODUCT.md` (brand and product), `DESIGN.md` (visual system),
 `docs/PHASE0_SPIKE.md` (the first validation step).
 
@@ -371,10 +372,63 @@ step. Steps 1–5 need only `wordpress/fixtures/`; the Docker stack is needed fo
 | 5 | `store.ts` keeps its exported shape and delegates to `woo/*`. **Cart bridge:** the local bag is synced into the server cart with one `POST /batch` before quoting/checkout, so components stay unchanged in Phase 1 (the full D5 switch to server-cart-as-truth comes later). `VITE_FEATURE_ACCOUNTS=false` hides account UI. Vite dev proxy → `http://localhost:8097` for `/wp-json` and `/wp-content` | `npm test` and `npm run build` green |
 | 6 | No new code: place a COD order through the React UI on `localhost:3000` | Order appears in wp-admin with the correct total |
 
+### 12.2 Phase 1 results (2026-12-05)
+
+Gate met: existing component tests pass unchanged on the new adapter (they spy on
+`storeApi`, whose exported shape is kept), money table tests are green, and two COD
+orders were placed through the React UI on `localhost:3000` against WooCommerce 11.3.1.
+Order #24 (one-word name, New Cairo) stored total 180.00 = quote 180.00, status
+`processing`, and its confirmation restores from WooCommerce after a reload.
+`npm test`: 233 tests, 231 pass; the 2 failures predate Phase 1 (see open items).
+
+| Step | Result |
+|---|---|
+| 1 | `woo/money.ts`: string-only minor-unit conversion both ways; never rounds |
+| 2 | `woo/text.ts`: `DOMParser` (inert document) HTML → text |
+| 3 | `woo/mappers.ts`, `woo/delivery.ts`: Product, Category, OrderQuote, OrderReceipt, Review; D7 areas both ways |
+| 4 | `woo/client.ts`: same-origin fetch, nonce rotation + one retry, `/batch` (nonce per sub-request, chunks of 25), error-code messages, 5xx text never shown |
+| 5 | `woo/storefront.ts` + `store.ts` delegation; cart bridge; `VITE_FEATURE_ACCOUNTS`; Vite proxy |
+| 6 | E2E passed after the three fixes below |
+
+Decisions made during Phase 1:
+- **Checkout sends `expected_total`** (minor units; WooCommerce 11.3.1 rejects with 409
+  `woocommerce_rest_checkout_total_mismatch` if the total *rose*). It replaces Vee's
+  `Idempotency-Key`/`expectedTotal` pair. A total that *fell* is accepted, and the
+  confirmation shows WooCommerce's total, not the stale quote (observed live when a
+  product was repriced in wp-admin between quote and order: 250 quoted, 180 charged).
+- **One name field.** The first word is `first_name`, the rest `last_name`; `vee-core`
+  makes `last_name` optional for `EG` (checkout reads required fields from the locale).
+- **Receipt reference** = `key` + `billing_email` as a query string, kept opaque by
+  `checkout/receipt.ts`; `woo/storefront` answers 404 for any token it cannot use.
+- **Quotes before an area is chosen** use a provisional in-zone address (Cairo), valid
+  while all areas share one rate (D7). A per-area price needs the quote to take the area.
+- **Cart syncs run one at a time**: Store API `add-item` adds to a line, so overlapping
+  syncs would double quantities.
+- **Accounts flag is off unless `"true"`**: `.env.*` is git-ignored, so production builds
+  are guest-only with no configuration; Phase 4 sets the variable in CI.
+- `stockQuantity` = `add_to_cart.maximum` (purchase limit) or 0; never displayed.
+
+Found by the end-to-end run (each fixed test-first):
+1. The bag accepted only UUID product IDs, so WooCommerce IDs were dropped on reload.
+2. The receipt reference accepted only the old 64-hex token, so reloads lost the receipt.
+3. A brand-new cart reports `needs_shipping=false`, so the first sync set no address and
+   production (one effect run, unlike dev StrictMode) would have failed every first quote.
+
+Verified facts: a published product with no price arrives as `price: "0"`,
+`is_purchasable: false` (shown unavailable; no crash). Review `date_created_gmt` has no
+time zone. Fixtures added: `store-cart-empty.json`, `store-reviews-lip-balm.json`.
+
 ---
 
 ## 13. Open items
 
+- Two component tests fail since `fb742b8` changed page copy (newsletter "Sign-up is not
+  open yet" removed; card label "View" → "Discover"). Update the tests or restore the copy.
+- Landing images still call the old `/api/landing-images` and fall back to the bundled
+  images; `vee/v1/landing` (D3) is unbuilt.
+- The catalog requests `per_page=100` with no paging; page it before the 101st product.
+- `wordpress/docker-compose.yml`: the `wordpress` service's `WORDPRESS_CONFIG_EXTRA`
+  omits `WP_MEMORY_LIMIT`, so Apache runs below 256 MB (R10); only `cli` has it.
 - SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
   JSON-LD in Phase 0 gate ⑥ without needing Yoast.
 - Category URLs: WooCommerce emits `/product-category/{slug}/`; the SPA uses
