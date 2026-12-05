@@ -4,7 +4,13 @@ import cartFixture from "../../../wordpress/fixtures/store-cart-giza.json";
 import receiptFixture from "../../../wordpress/fixtures/store-order-receipt.json";
 import productFixture from "../../../wordpress/fixtures/store-product.json";
 import { SERVICE_AREA_MESSAGE } from "./delivery";
-import { mapCategory, mapProduct, mapQuote, mapReceipt } from "./mappers";
+import {
+  mapCategory,
+  mapProduct,
+  mapQuote,
+  mapReceipt,
+  mapReview,
+} from "./mappers";
 import type { WooAddress, WooCart, WooOrder, WooProduct } from "./types";
 
 const lipBalmImage =
@@ -270,5 +276,50 @@ describe("mapQuote", () => {
     );
 
     expect(() => mapQuote(outside)).toThrow(SERVICE_AREA_MESSAGE);
+  });
+});
+
+// Shaped like ProductReviewSchema.php's response (the fixture has no reviews).
+const reviewResponse = {
+  id: 7,
+  date_created: "2026-12-05T03:00:00",
+  formatted_date_created: "December 5, 2026",
+  date_created_gmt: "2026-12-05T01:00:00",
+  product_id: 12,
+  product_name: "Lip Balm",
+  product_permalink: "http://localhost:8097/products/lip-balm/",
+  reviewer: "Mona &amp; Sara",
+  review: "<p>Soft &amp; light.</p>\n",
+  rating: 5,
+  verified: true,
+};
+
+describe("mapReview", () => {
+  it("maps a Store API review", () => {
+    expect(mapReview(reviewResponse)).toEqual({
+      id: "7",
+      rating: 5,
+      comment: "Soft & light.",
+      username: "Mona & Sara",
+      createdAt: "2026-12-05T01:00:00Z",
+      productId: "12",
+      userId: "",
+    });
+  });
+
+  it("treats a review without a rating or text as empty", () => {
+    const mapped = mapReview({ ...reviewResponse, rating: null, review: "" });
+
+    expect(mapped.rating).toBe(0);
+    expect(mapped.comment).toBeNull();
+  });
+
+  it("keeps a time zone that WooCommerce already supplied", () => {
+    const mapped = mapReview({
+      ...reviewResponse,
+      date_created_gmt: "2026-12-05T01:00:00+00:00",
+    });
+
+    expect(mapped.createdAt).toBe("2026-12-05T01:00:00+00:00");
   });
 });

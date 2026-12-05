@@ -77,3 +77,14 @@ export type WooCart = {
   has_calculated_shipping: boolean;
   shipping_rates: { shipping_rates: { selected: boolean }[] }[];
 };
+
+// GET /products/reviews. The fixture is empty, so this follows
+// ProductReviewSchema.php (WooCommerce 11.3.1); dates have no time zone.
+export type WooReview = {
+  id: number;
+  date_created_gmt: string;
+  product_id: number;
+  reviewer: string;
+  review: string;
+  rating: number | null;
+};

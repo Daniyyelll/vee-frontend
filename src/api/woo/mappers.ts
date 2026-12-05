@@ -1,11 +1,23 @@
 // Store API responses → Vee's own types. Components only ever see the Vee
 // types, so WooCommerce's shapes stop at this file (ARCHITECTURE.md §1.3).
 
-import type { Category, OrderQuote, OrderReceipt, Product } from "../store";
+import type {
+  Category,
+  OrderQuote,
+  OrderReceipt,
+  Product,
+  Review,
+} from "../store";
 import { addressDeliveryArea, SERVICE_AREA_MESSAGE } from "./delivery";
 import { minorToDecimal } from "./money";
 import { htmlToText } from "./text";
-import type { WooCart, WooCategory, WooOrder, WooProduct } from "./types";
+import type {
+  WooCart,
+  WooCategory,
+  WooOrder,
+  WooProduct,
+  WooReview,
+} from "./types";
 
 // Optional HTML field → plain text, where nothing left means "none".
 function optionalText(html: string): string | null {
@@ -104,4 +116,20 @@ function shippingMinor(raw: WooCart): string {
   );
   if (!hasRate) throw new Error(SERVICE_AREA_MESSAGE);
   return raw.totals.total_shipping;
+}
+
+// Reviewer names are stored entity-encoded and review text is wpautop HTML.
+// The Store API does not expose the reviewer's user ID; accounts (Phase 4)
+// will need it for "edit my review".
+export function mapReview(raw: WooReview): Review {
+  const gmt = raw.date_created_gmt;
+  return {
+    id: String(raw.id),
+    rating: raw.rating ?? 0,
+    comment: optionalText(raw.review),
+    username: htmlToText(raw.reviewer),
+    createdAt: /(Z|[+-]\d{2}:?\d{2})$/i.test(gmt) ? gmt : `${gmt}Z`,
+    productId: String(raw.product_id),
+    userId: "",
+  };
 }
