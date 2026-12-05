@@ -29,11 +29,7 @@ describe("htmlToText", () => {
   });
 
   it.each([
-    [
-      "<p>Soft, tinted balm.</p>\n",
-      "Soft, tinted balm.",
-      "wpautop paragraph",
-    ],
+    ["<p>Soft, tinted balm.</p>\n", "Soft, tinted balm.", "wpautop paragraph"],
     [
       "<p>First.</p>\n<p>Second.</p>\n",
       "First.\nSecond.",
