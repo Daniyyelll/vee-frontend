@@ -47,6 +47,18 @@ fall back to the bundled images and hide the promo bar. These are site content, 
 setup, so staging and production may differ; after **Publish**, clear the page cache
 if the change does not show.
 
+## Code deployment (once per site)
+
+| What | How | If missing |
+|---|---|---|
+| Theme | Hostinger Git deployment: branch `deploy-<target>-theme` → directory `public_html/wp-content/themes/vee` | No storefront |
+| Vee Core | Hostinger Git deployment: branch `deploy-<target>-vee-core` → directory `public_html/wp-content/mu-plugins/vee-core` | Loader logs an error and wp-admin shows "Vee Core is missing"; checkout fails |
+| Vee Core loader | Copy `wordpress/mu-plugins/vee-core-loader.php` to `public_html/wp-content/mu-plugins/` with hPanel's File Manager. Never deployed by Git, so Git never owns that folder (R9) | Vee Core never loads; checkout requires a postcode and fails |
+
+`<target>` is `staging` or `production`. Check after setup:
+`wp eval 'var_dump(WC()->countries->get_country_locale()["EG"]["postcode"]["required"]);'`
+prints `bool(false)`.
+
 ## Staging only
 
 | Setting | Value | Why |

@@ -1,0 +1,77 @@
+# Build and deploy the storefront (ARCHITECTURE.md D9, §12.3 step 5).
+#
+# Hostinger's Git deploy copies a branch as-is and runs no build, so this workflow
+# tests and builds, then publishes only the result to deploy branches that Hostinger
+# pulls (hPanel → Advanced → Git, one deployment per branch):
+#
+#   deploy-<target>-theme     → public_html/wp-content/themes/vee
+#   deploy-<target>-vee-core  → public_html/wp-content/mu-plugins/vee-core
+#
+# Every push to main deploys to staging. Production deploys only when someone runs
+# this workflow by hand (Actions → Deploy → Run workflow → production), and only
+# from main.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: write # push the deploy branches
+
+# One deploy per target at a time, in order; a newer push never cancels a deploy
+# halfway through publishing its two branches.
+concurrency:
+  group: deploy-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+    steps:
+      - name: Refuse production from any branch but main
+        if: env.TARGET == 'production' && github.ref != 'refs/heads/main'
+        run: |
+          echo "Production deploys only from main (this run is on $GITHUB_REF)." >&2
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm test
+      # Type-checks (tsc -b) and builds into wordpress/themes/vee/dist.
+      - run: npm run build:theme
+
+      - name: Assemble the theme and Vee Core
+        run: |
+          mkdir -p out/theme out/vee-core
+          cp -R wordpress/themes/vee/. out/theme/
+          cp -R wordpress/mu-plugins/vee-core/. out/vee-core/
+          # Without the manifest every storefront page answers 503 (inc/vite.php).
+          test -s out/theme/dist/.vite/manifest.json
+
+      - name: Publish the deploy branches
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          source="${GITHUB_SHA::7} ($GITHUB_REF_NAME)"
+          bash scripts/publish-branch.sh out/theme "deploy-$TARGET-theme" "Theme from $source"
+          bash scripts/publish-branch.sh out/vee-core "deploy-$TARGET-vee-core" "Vee Core from $source"

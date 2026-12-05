@@ -173,14 +173,18 @@ wp-admin. `src/admin` (~2,400 lines) is deleted after launch, not ported. A cust
 "Delivery" role is a later option.
 
 ### D9 — One repo, build in CI, Hostinger Git deploys the artifact
-- `vee-frontend` gains `wordpress/` (theme PHP, `vee-core`, local Compose).
-- GitHub Actions: `npm ci && npm test && npm run build` → assemble
-  `theme/vee` (+ `dist/`) and `mu-plugins/` → push to a **`deploy-theme`** branch
-  (and later `deploy-staging`).
-- Hostinger Git (hPanel → Advanced → Git) auto-deploys that branch into
-  `public_html/wp-content/themes/vee`. `vee-core` deploys the same way into
-  `wp-content/mu-plugins` (or a second branch/target; finalized in Phase 2).
-- Staging at `staging.veebeauty.store` (hPanel WordPress → Staging) before production.
+- `vee-frontend` holds `wordpress/` (theme PHP, `vee-core`, local Compose).
+- GitHub Actions (`.github/workflows/deploy.yml`): `npm ci`, format check, `npm test`,
+  `npm run build:theme` → publish the built theme and `vee-core` to deploy branches
+  with `scripts/publish-branch.sh` (one new commit per deploy, skipped when unchanged).
+- Branches per target: `deploy-<target>-theme` → `public_html/wp-content/themes/vee`,
+  `deploy-<target>-vee-core` → `public_html/wp-content/mu-plugins/vee-core`, each a
+  Hostinger Git deployment (hPanel → Advanced → Git). Separate folders, because a
+  deploy replaces its whole target folder (R9).
+- **Staging deploys on every push to `main`; production only by running the workflow
+  by hand** (Actions → Deploy → Run workflow → production), and only from `main`.
+- Rollback: revert the deploy branch to an earlier commit, or re-run the workflow on an
+  earlier `main` commit.
 
 ### D10 — Local development with Docker Compose
 `wordpress/docker-compose.yml`: `mariadb`, `wordpress` (Apache, PHP 8.4), `wp-cli`.
@@ -286,12 +290,14 @@ vee-frontend/
 ├── wordpress/
 │   ├── docker-compose.yml  # local MariaDB + WordPress + wp-cli
 │   ├── themes/vee/         # shell theme (PHP); CI copies Vite dist/ into it
-│   ├── mu-plugins/vee-core.php
+│   ├── mu-plugins/vee-core-loader.php  # copied once per site
+│   ├── mu-plugins/vee-core/vee-core.php  # deployed by Git
 │   └── fixtures/           # real Store API responses captured in Phase 0
 ├── docs/
 │   ├── ARCHITECTURE.md     # this file
 │   └── PHASE0_SPIKE.md
-└── .github/workflows/deploy.yml   # Phase 2
+├── scripts/publish-branch.sh      # CI: build output → deploy branch
+└── .github/workflows/deploy.yml   # test, build, publish
 ```
 
 ---
@@ -587,6 +593,23 @@ update_option("rank-math-options-sitemap", $s);
 wp_update_post(["ID" => wc_get_page_id("shop"), "post_title" => "The collection"]);
 \RankMath\Sitemap\Cache::invalidate_storage();'
 ```
+
+**Merged into `main` (2026-12-05, local, `d84abf2`)** with the owner's agreement: Phase 1
+and Phase 2 steps 1–4 as one merge commit. Vercel, which built `main`, no longer
+matters to the owner and is paused, so the old demo site cannot be rebuilt with code it
+cannot run. From here on: short branches merged into `main`.
+
+**Step 5 (2026-12-05): CI and deploy branches.** `.github/workflows/deploy.yml` and
+`scripts/publish-branch.sh` as described in D9. `vee-core` moved to
+`wordpress/mu-plugins/vee-core/vee-core.php` with a loader
+(`mu-plugins/vee-core-loader.php`), so the local layout is the production layout.
+Verified locally: the loader applies the EG locale and rate limit as before; with
+`vee-core` missing, WooCommerce requires a postcode again (every Egyptian checkout would
+fail), and the loader now logs that and shows an admin notice. The publish script was
+run against a local bare remote: first publish, unchanged build → no commit, edits and
+additions published, **deleted files removed from the branch**, history kept, working
+tree and index untouched. Not yet verified: a run on GitHub itself (needs the first
+push).
 
 ---
 
