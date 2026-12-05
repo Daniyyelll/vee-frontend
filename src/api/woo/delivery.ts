@@ -6,6 +6,9 @@ import type { DeliveryArea } from "../store";
 
 export type AreaAddress = { country: string; state: string; city: string };
 
+// Shown when WooCommerce offers no delivery for an address (ARCHITECTURE §6).
+export const SERVICE_AREA_MESSAGE = "We deliver to Cairo and Giza.";
+
 // Record<DeliveryArea, …> makes tsc fail here if an area is ever added to
 // DeliveryArea without an address.
 const AREA_ADDRESSES: Record<DeliveryArea, AreaAddress> = {

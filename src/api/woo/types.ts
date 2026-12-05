@@ -51,3 +51,29 @@ export type WooProduct = {
   is_purchasable: boolean;
   add_to_cart: { maximum: number };
 };
+
+// GET /cart. A cart item's `id` is the product ID; its `key` identifies the
+// line for update-item / remove-item.
+export type WooCartItem = {
+  key: string;
+  id: number;
+  name: string;
+  quantity: number;
+  prices: WooPrices;
+  totals: WooMoney & { line_subtotal: string };
+};
+
+export type WooCart = {
+  items: WooCartItem[];
+  coupons: { code: string }[];
+  totals: WooMoney & {
+    total_items: string;
+    total_discount: string;
+    // null until WooCommerce has an address to calculate shipping for.
+    total_shipping: string | null;
+    total_price: string;
+  };
+  needs_shipping: boolean;
+  has_calculated_shipping: boolean;
+  shipping_rates: { shipping_rates: { selected: boolean }[] }[];
+};

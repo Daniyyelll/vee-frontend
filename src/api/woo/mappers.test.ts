@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import categoriesFixture from "../../../wordpress/fixtures/store-categories.json";
+import cartFixture from "../../../wordpress/fixtures/store-cart-giza.json";
 import receiptFixture from "../../../wordpress/fixtures/store-order-receipt.json";
 import productFixture from "../../../wordpress/fixtures/store-product.json";
-import { mapCategory, mapProduct, mapReceipt } from "./mappers";
-import type { WooAddress, WooOrder, WooProduct } from "./types";
+import { SERVICE_AREA_MESSAGE } from "./delivery";
+import { mapCategory, mapProduct, mapQuote, mapReceipt } from "./mappers";
+import type { WooAddress, WooCart, WooOrder, WooProduct } from "./types";
 
 const lipBalmImage =
   "http://localhost:8097/wp-content/uploads/2026/12/lip-balm.png";
@@ -166,5 +168,107 @@ describe("mapReceipt", () => {
     const outside = receipt({ state: "EGALX", city: "Alexandria" });
 
     expect(mapReceipt(outside).deliveryArea).toBeNull();
+  });
+});
+
+// Same idea for WooCart; `totals` overrides merge into the captured totals.
+function cart(
+  overrides: Partial<WooCart> = {},
+  totals: Partial<WooCart["totals"]> = {},
+): WooCart {
+  return {
+    ...cartFixture,
+    ...overrides,
+    totals: { ...cartFixture.totals, ...totals },
+  };
+}
+
+describe("mapQuote", () => {
+  it("maps the captured Giza cart fixture", () => {
+    expect(mapQuote(cart())).toEqual({
+      items: [
+        {
+          productId: "12",
+          productName: "Lip Balm",
+          quantity: 1,
+          unitPrice: "170.00",
+          subtotal: "170.00",
+        },
+      ],
+      subtotalPrice: "170.00",
+      shippingFee: "80.00",
+      discountAmount: "0.00",
+      totalPrice: "250.00",
+      couponCode: null,
+      currency: "EGP",
+    });
+  });
+
+  it("uses WooCommerce's line subtotal for several units", () => {
+    const [item] = cartFixture.items;
+    const items = [
+      {
+        ...item,
+        quantity: 2,
+        totals: { ...item.totals, line_subtotal: "34000" },
+      },
+    ];
+
+    expect(mapQuote(cart({ items })).items[0]).toMatchObject({
+      quantity: 2,
+      unitPrice: "170.00",
+      subtotal: "340.00",
+    });
+  });
+
+  it("decodes item names", () => {
+    const items = [{ ...cartFixture.items[0], name: "Rose &amp; Oud" }];
+
+    expect(mapQuote(cart({ items })).items[0].productName).toBe("Rose & Oud");
+  });
+
+  it("reports the applied coupon and WooCommerce's discounted total", () => {
+    const quote = mapQuote(
+      cart(
+        { coupons: [{ code: "welcome10" }] },
+        { total_discount: "1700", total_price: "23300" },
+      ),
+    );
+
+    expect(quote).toMatchObject({
+      couponCode: "welcome10",
+      subtotalPrice: "170.00",
+      discountAmount: "17.00",
+      totalPrice: "233.00",
+    });
+  });
+
+  it("charges no shipping when nothing in the cart needs shipping", () => {
+    const quote = mapQuote(
+      cart(
+        { needs_shipping: false, shipping_rates: [] },
+        { total_shipping: null },
+      ),
+    );
+
+    expect(quote.shippingFee).toBe("0.00");
+  });
+
+  it("refuses to quote before shipping is calculated", () => {
+    const uncalculated = cart(
+      { has_calculated_shipping: false, shipping_rates: [] },
+      { total_shipping: null },
+    );
+
+    expect(() => mapQuote(uncalculated)).toThrow(/delivery/i);
+  });
+
+  it("explains the service area instead of quoting free delivery", () => {
+    const outside = cart(
+      { shipping_rates: [{ shipping_rates: [] }] },
+      { total_shipping: "0", total_price: "17000" },
+    );
+
+    expect(() => mapQuote(outside)).toThrow(SERVICE_AREA_MESSAGE);
   });
 });

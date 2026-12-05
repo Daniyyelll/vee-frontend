@@ -1,11 +1,11 @@
 // Store API responses → Vee's own types. Components only ever see the Vee
 // types, so WooCommerce's shapes stop at this file (ARCHITECTURE.md §1.3).
 
-import type { Category, OrderReceipt, Product } from "../store";
-import { addressDeliveryArea } from "./delivery";
+import type { Category, OrderQuote, OrderReceipt, Product } from "../store";
+import { addressDeliveryArea, SERVICE_AREA_MESSAGE } from "./delivery";
 import { minorToDecimal } from "./money";
 import { htmlToText } from "./text";
-import type { WooCategory, WooOrder, WooProduct } from "./types";
+import type { WooCart, WooCategory, WooOrder, WooProduct } from "./types";
 
 // Optional HTML field → plain text, where nothing left means "none".
 function optionalText(html: string): string | null {
@@ -61,4 +61,47 @@ export function mapReceipt(raw: WooOrder): OrderReceipt {
     shippingAddress: joinFilled([shipping.address_1, shipping.address_2], ", "),
     deliveryArea: addressDeliveryArea(shipping),
   };
+}
+
+// WooCommerce computes every amount; this only converts them. Subtotals are
+// before discount, matching how the checkout summary lists the discount.
+export function mapQuote(raw: WooCart): OrderQuote {
+  const totals = raw.totals;
+  const money = (minor: string) =>
+    minorToDecimal(minor, totals.currency_minor_unit);
+  return {
+    items: raw.items.map((item) => ({
+      productId: String(item.id),
+      productName: htmlToText(item.name),
+      quantity: item.quantity,
+      unitPrice: minorToDecimal(
+        item.prices.price,
+        item.prices.currency_minor_unit,
+      ),
+      subtotal: minorToDecimal(
+        item.totals.line_subtotal,
+        item.totals.currency_minor_unit,
+      ),
+    })),
+    subtotalPrice: money(totals.total_items),
+    shippingFee: money(shippingMinor(raw)),
+    discountAmount: money(totals.total_discount),
+    totalPrice: money(totals.total_price),
+    couponCode: raw.coupons[0]?.code ?? null,
+    currency: totals.currency_code,
+  };
+}
+
+// A cart that needs delivery but has no chosen rate would otherwise show
+// "0.00" shipping: free delivery that checkout then refuses.
+function shippingMinor(raw: WooCart): string {
+  if (!raw.needs_shipping) return raw.totals.total_shipping ?? "0";
+  if (!raw.has_calculated_shipping || raw.totals.total_shipping === null) {
+    throw new Error("Delivery could not be calculated. Please try again.");
+  }
+  const hasRate = raw.shipping_rates.every((pkg) =>
+    pkg.shipping_rates.some((rate) => rate.selected),
+  );
+  if (!hasRate) throw new Error(SERVICE_AREA_MESSAGE);
+  return raw.totals.total_shipping;
 }
