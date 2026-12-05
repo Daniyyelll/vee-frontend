@@ -420,8 +420,8 @@ time zone. Fixtures added: `store-cart-empty.json`, `store-reviews-lip-balm.json
 
 **Resume here (next session).** Branch `phase-1-woo-adapter` is committed, not pushed;
 the owner asked to hold the merge and push for now.
-1. Done: card label "View" → "Discover" kept; `CollectionPage.test.tsx` updated.
-   Pending: the newsletter test (§13, first item).
+1. Done: copy from `fb742b8` kept ("Discover" label, "Newsletter is coming soon.");
+   both tests updated. "Sign-up" means accounts, which stay in Phase 4.
 2. Decided: Lip Balm stays at 100.00 locally (test data; does not matter).
 3. Done in Compose: the `wordpress` service now uses the shared env unchanged, so
    Apache gets `WP_MEMORY_LIMIT` 256M. Confirm the effective value when the stack
@@ -432,18 +432,15 @@ the owner asked to hold the merge and push for now.
 
 ## 13. Open items
 
-- One component test fails since `fb742b8` changed the newsletter copy ("Sign-up is not
-  open yet" → "Newsletter is coming soon."). The owner said sign-up should be open;
-  what "open" means (newsletter vs. accounts) is to be confirmed before the test changes.
 - Landing images still call the old `/api/landing-images` and fall back to the bundled
   images; `vee/v1/landing` (D3) is unbuilt.
 - The catalog requests `per_page=100` with no paging; page it before the 101st product.
 - SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
   JSON-LD in Phase 0 gate ⑥ without needing Yoast.
-- Category URLs: WooCommerce emits `/product-category/{slug}/`; the SPA uses
-  `/collection`. Phase 2 sets the category base so both agree (e.g.
-  `/collection/{slug}/`) before any category URL is indexed or shared, since a base
-  change later breaks links.
+- Category URLs (**decided 2026-12-05**): `/collection/{slug}/`. WooCommerce's category
+  base becomes `collection` and the SPA moves from `/collection?category={slug}` to the
+  path, with the old query form redirected. Done in Phase 2 before any category URL is
+  indexed or shared, since a base change later breaks links.
 - Shell theme is a classic theme, so WP 6.9.1+ logs a `block-style-variation-styles`
   notice (Trac #61965). Phase 2's shell stops loading core block/global styles (React
   owns all styling), which removes the code path; `should_load_separate_core_block_assets`

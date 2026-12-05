@@ -142,7 +142,7 @@ it("keeps one shopping CTA and presents newsletter signup as a preview", () => {
     2,
   );
   expect(screen.queryByLabelText("Your email address")).toBeNull();
-  expect(screen.getByText(/Sign-up is not open yet/)).toBeTruthy();
+  expect(screen.getByText(/Newsletter is coming soon/)).toBeTruthy();
 });
 
 it("hides the header on downward scroll and reveals it on upward scroll", () => {
