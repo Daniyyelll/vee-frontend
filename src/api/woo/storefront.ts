@@ -12,6 +12,7 @@ import type {
   Product,
   Review,
 } from "../store";
+import { takeBootProduct } from "../../boot";
 import { toWooError, WooApiError, wooBatch, wooRequest } from "./client";
 import type { WooSubRequest } from "./client";
 import { deliveryAreaAddress } from "./delivery";
@@ -58,6 +59,14 @@ export async function getProduct(
   slug: string,
   signal?: AbortSignal,
 ): Promise<Product> {
+  const booted = takeBootProduct(slug);
+  if (booted) {
+    try {
+      return mapProduct(booted as WooProduct);
+    } catch {
+      // Not the Store API shape after all: fetch it.
+    }
+  }
   const path = `${STORE}/products/${encodeURIComponent(slug)}`;
   return mapProduct(await wooRequest<WooProduct>(path, { signal }));
 }

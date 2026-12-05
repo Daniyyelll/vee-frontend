@@ -36,6 +36,15 @@ function externalAssets(html) {
   return [...scripts, ...styles].map((match) => sameSitePath(match[1]));
 }
 
+/** The boot JSON the theme embeds for the page (ARCHITECTURE.md D2). */
+function bootOf(html) {
+  const match = html.match(
+    /<script type="application\/json" id="vee-boot">([\s\S]*?)<\/script>/,
+  );
+  assert.ok(match, "page has no boot JSON");
+  return JSON.parse(match[1]);
+}
+
 function assertShell(html, path) {
   assert.match(
     html,
@@ -220,5 +229,39 @@ describe("shell theme", () => {
     const sitemap = await get("/sitemap_index.xml");
     assert.equal(sitemap.status, 200);
     assert.match(sitemap.headers.get("content-type") ?? "", /xml/);
+  });
+});
+
+describe("boot JSON", () => {
+  it("embeds the Store API product on its product page", async () => {
+    const { html } = await page("/products/lip-balm");
+    const { product } = bootOf(html);
+    const api = await (
+      await get("/wp-json/wc/store/v1/products/lip-balm")
+    ).json();
+    assert.equal(product.slug, "lip-balm");
+    // Same shape as the Store API, so the storefront's mapper reads it as is.
+    assert.deepEqual(product.prices, api.prices);
+    assert.deepEqual(Object.keys(product).sort(), Object.keys(api).sort());
+  });
+
+  it("embeds no product anywhere else", async () => {
+    for (const path of ["/", "/collection", "/products/does-not-exist"]) {
+      const { html } = await page(path);
+      assert.equal(bootOf(html).product, undefined, path);
+    }
+  });
+
+  it("carries no nonce or session data, so the page stays cacheable", async () => {
+    const response = await get("/products/lip-balm");
+    assert.equal(
+      response.headers.get("set-cookie"),
+      null,
+      "building the boot JSON started a session",
+    );
+    const json = JSON.stringify(bootOf(await response.text())).toLowerCase();
+    for (const secret of ["nonce", "cart_token", "cart-token", "session"]) {
+      assert.ok(!json.includes(secret), `boot JSON mentions ${secret}`);
+    }
   });
 });

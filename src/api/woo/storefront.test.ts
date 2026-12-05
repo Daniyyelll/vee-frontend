@@ -5,6 +5,7 @@ import categoriesFixture from "../../../wordpress/fixtures/store-categories.json
 import checkoutFixture from "../../../wordpress/fixtures/store-checkout-cod.json";
 import receiptFixture from "../../../wordpress/fixtures/store-order-receipt.json";
 import productFixture from "../../../wordpress/fixtures/store-product.json";
+import { resetBoot } from "../../boot";
 import { ApiError } from "../client";
 import { resetWooSession } from "./client";
 import { SERVICE_AREA_MESSAGE } from "./delivery";
@@ -92,6 +93,67 @@ describe("catalog", () => {
     await expect(getProduct("lip balm")).resolves.toMatchObject({
       productSlug: "lip-balm",
       price: "170.00",
+    });
+  });
+
+  describe("with a product embedded in the page (boot JSON)", () => {
+    function embed(text: string) {
+      document.body.innerHTML = `<script type="application/json" id="vee-boot">${text}</script>`;
+      resetBoot();
+    }
+
+    afterEach(() => {
+      document.body.innerHTML = "";
+      resetBoot();
+    });
+
+    it("uses it for the first request only, then asks the API", async () => {
+      embed(JSON.stringify({ product: productFixture }));
+      const requests = fakeStore({
+        "GET /wc/store/v1/products/lip-balm": () => ({ body: productFixture }),
+      });
+
+      await expect(getProduct("lip-balm")).resolves.toMatchObject({
+        productSlug: "lip-balm",
+        price: "170.00",
+      });
+      expect(requests).toHaveLength(0);
+
+      await getProduct("lip-balm");
+      expect(requests).toHaveLength(1);
+    });
+
+    it("ignores it for another product", async () => {
+      embed(JSON.stringify({ product: productFixture }));
+      const requests = fakeStore({
+        "GET /wc/store/v1/products/face-cream": () => ({
+          body: { ...productFixture, slug: "face-cream" },
+        }),
+      });
+
+      await expect(getProduct("face-cream")).resolves.toMatchObject({
+        productSlug: "face-cream",
+      });
+      expect(requests).toHaveLength(1);
+    });
+
+    it.each([
+      ["broken JSON", "{not json"],
+      [
+        "a product missing fields",
+        JSON.stringify({ product: { slug: "lip-balm" } }),
+      ],
+      ["a list instead of an object", "[1, 2]"],
+    ])("falls back to the API for %s", async (_name, text) => {
+      embed(text);
+      const requests = fakeStore({
+        "GET /wc/store/v1/products/lip-balm": () => ({ body: productFixture }),
+      });
+
+      await expect(getProduct("lip-balm")).resolves.toMatchObject({
+        productSlug: "lip-balm",
+      });
+      expect(requests).toHaveLength(1);
     });
   });
 
