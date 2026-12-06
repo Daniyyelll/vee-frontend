@@ -4,6 +4,10 @@
 //
 //   npm run test:wp
 //   VEE_WP_URL=https://staging.example npm run test:wp
+//
+// A password-protected site (hPanel → Password Protect Directories) also needs
+// VEE_WP_AUTH=user:password. Read it with `read -rs VEE_WP_AUTH; export VEE_WP_AUTH`
+// so the password stays out of shell history.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -12,9 +16,13 @@ const site = (process.env.VEE_WP_URL || "http://localhost:8097").replace(
   "",
 );
 const themeBase = "/wp-content/themes/vee/dist/";
+const auth = process.env.VEE_WP_AUTH;
+const headers = auth
+  ? { authorization: `Basic ${Buffer.from(auth).toString("base64")}` }
+  : {};
 
 function get(path) {
-  return fetch(site + path, { redirect: "manual" });
+  return fetch(site + path, { redirect: "manual", headers });
 }
 
 async function page(path) {
@@ -34,6 +42,12 @@ function externalAssets(html) {
     .filter((tag) => /\brel=["']stylesheet["']/.test(tag))
     .map((tag) => tag.match(/\bhref=["']([^"']+)["']/));
   return [...scripts, ...styles].map((match) => sameSitePath(match[1]));
+}
+
+/** True when the whole site asks search engines to stay away (staging). */
+async function siteIsNoindex() {
+  const { html } = await page("/");
+  return /<meta name="robots" content="[^"]*noindex/.test(html);
 }
 
 /** The boot JSON the theme embeds for the page (ARCHITECTURE.md D2). */
@@ -175,10 +189,16 @@ describe("shell theme", () => {
     const { response, html } = await page("/collection/lip-care");
     assert.equal(response.status, 200);
     assertShell(html, "/collection/lip-care");
-    assert.match(
-      html,
-      /<link rel="canonical" href="[^"]*\/collection\/lip-care"/,
-    );
+    // A site that discourages search engines (staging) is noindex on every page,
+    // and Rank Math then prints no canonical link. Production must have one.
+    if (await siteIsNoindex()) {
+      assert.match(html, /<meta name="robots" content="[^"]*noindex/);
+    } else {
+      assert.match(
+        html,
+        /<link rel="canonical" href="[^"]*\/collection\/lip-care"/,
+      );
+    }
 
     assert.equal((await get("/collection/no-such-category")).status, 404);
     assert.equal((await get("/product-category/lip-care")).status, 404);

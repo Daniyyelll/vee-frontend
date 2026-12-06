@@ -4,8 +4,20 @@ The theme and `vee-core` are code and deploy through Git. The settings below liv
 each site's **database**, so every site (local, staging, production) needs them set
 once. Each one silently breaks the storefront if it differs.
 
-Check a site against this list with `VEE_WP_URL=https://… npm run test:wp`; the
-**Test** column names the check that catches a wrong value.
+**Apply them with one script:** `wordpress/setup/site-settings.php` sets every row
+below except Theme, Theme build and Plugins, which come first. Re-running it is
+safe: each line says `set` or `ok`.
+
+```sh
+wp eval-file site-settings.php staging      # or: production (indexable, no test product)
+```
+
+On Hostinger, run it from File Manager → Terminal (walkthrough: `docs/STAGING_SETUP.md`);
+locally: `docker compose -f wordpress/docker-compose.yml run --rm -T cli wp eval-file - production < wordpress/setup/site-settings.php`.
+
+Check a site against this list with `VEE_WP_URL=https://… npm run test:wp` (plus
+`VEE_WP_AUTH=user:password` behind a password prompt); the **Test** column names the
+check that catches a wrong value.
 
 WP-CLI commands run locally as
 `docker compose -f wordpress/docker-compose.yml run --rm cli <command>`; on Hostinger
@@ -30,6 +42,8 @@ use the wp-admin path (or hPanel's WP-CLI over SSH).
 | Rank Math titles | Separator **—**; homepage title `%sitename% %sep% %sitedesc%`; product archive title `The collection %sep% %sitename%` | Rank Math → Titles & Meta (Global Meta; Homepage; Products) | see the `wp eval` in docs/ARCHITECTURE.md §12.4 step 4c | Server and React titles differ | titles pages the way React does |
 | Rank Math descriptions | Homepage and product archive descriptions (copy is the owner's; defaults reuse existing site copy) | Rank Math → Titles & Meta → Homepage / Products | (wp-admin) | Search results show a generated snippet | manual |
 | Rank Math sitemap | Posts **off**, Categories **off**, Pages **on**, Products **on**, Product categories **on** | Rank Math → Sitemap Settings | (wp-admin; saving clears the sitemap cache) | Blog URLs listed, categories missing | lists storefront URLs only in the sitemap |
+| Rank Math account screen | **Skipped** (or an account connected): option `rank_math_registration_skip` = 1 | Rank Math's welcome screen after activation | `wp option update rank_math_registration_skip 1` | Rank Math prints **no** SEO head and serves no sitemap at all | serves product pages (og:title) |
+| PHP version | **8.3** (what the local Apache runs) | hPanel → Advanced → PHP Configuration | (hPanel) | Untested runtime | manual |
 | WordPress sample content | "Hello world!" post and "Sample Page" **deleted** | Posts / Pages → Trash, then empty Trash | `wp post delete 1 2 --force` (check the ids first) | Dead URLs in sitemaps and feeds | lists storefront URLs only in the sitemap |
 | Selling and shipping | Egypt only; zone "Greater Cairo" (EGC + EGGZ), Flat rate 80.00; catch-all zone has no method | WooCommerce → Settings → General / Shipping | see `docs/PHASE0_SPIKE.md` | Wrong totals, or orders outside the service area | manual (COD order) |
 
@@ -51,13 +65,28 @@ if the change does not show.
 
 | What | How | If missing |
 |---|---|---|
-| Theme | Hostinger Git deployment: branch `deploy-<target>-theme` → directory `public_html/wp-content/themes/vee` | No storefront |
-| Vee Core | Hostinger Git deployment: branch `deploy-<target>-vee-core` → directory `public_html/wp-content/mu-plugins/vee-core` | Loader logs an error and wp-admin shows "Vee Core is missing"; checkout fails |
-| Vee Core loader | Copy `wordpress/mu-plugins/vee-core-loader.php` to `public_html/wp-content/mu-plugins/` with hPanel's File Manager. Never deployed by Git, so Git never owns that folder (R9) | Vee Core never loads; checkout requires a postcode and fails |
+| Theme + Vee Core | **One** Hostinger Git deployment (hPanel → Advanced → GIT; Hostinger allows one per website): branch `deploy-<target>` → deploy directory `public_html/wp-content/themes/vee`. Never the default `public_html` (R9). Vee Core arrives inside it, in `vee-core/` | No storefront; loader logs an error and wp-admin shows "Vee Core is missing"; checkout fails |
+| Vee Core loader | Upload `wordpress/mu-plugins/vee-core-loader.php` to `public_html/wp-content/mu-plugins/` with hPanel's File Manager. Never deployed by Git, so Git never owns that folder (R9) | Vee Core never loads; checkout requires a postcode and fails |
 
 `<target>` is `staging` or `production`. Check after setup:
 `wp eval 'var_dump(WC()->countries->get_country_locale()["EG"]["postcode"]["required"]);'`
 prints `bool(false)`.
+
+## LiteSpeed Cache (ARCHITECTURE.md §7)
+
+Hostinger installs the LiteSpeed Cache plugin with WordPress. Its menu is **LiteSpeed
+Cache** in wp-admin.
+
+| Setting | Value | wp-admin | If wrong |
+|---|---|---|---|
+| Plugin | **LiteSpeed Cache** active, Enable Cache **ON** | Plugins; LiteSpeed Cache → Cache → Cache tab | Every page runs PHP (slow, not unsafe) |
+| Cache REST API | **OFF** (default is ON) | LiteSpeed Cache → Cache → Cache tab | A cached Store API response can show one shopper's cart to another (R2) |
+| Cache Logged-in Users | **OFF** (default) | LiteSpeed Cache → Cache → Cache tab | Staff pages cached |
+| Do Not Cache URIs | `^/checkout` and `^/order-confirmation`, one per line | LiteSpeed Cache → Cache → Excludes tab | Backup only: WooCommerce and the theme already send no-cache for these |
+
+After a deploy nothing is needed: the theme purges the page cache on the first request
+after a new build (ARCHITECTURE.md D9, R11). To purge by hand: wp-admin top bar →
+LiteSpeed icon → Purge All.
 
 ## Staging only
 
@@ -66,7 +95,3 @@ prints `bool(false)`.
 | Search engine visibility | Settings → Reading → **Discourage search engines** ✔ | A duplicate store must not be indexed |
 | Access | Password protection in hPanel (not "coming soon", which replaces the storefront for guests) | Keeps the public out while guest checkout still works for testing |
 | Order emails | To the owner's address only | No real customer is ever emailed from staging |
-
-## Set in later steps
-
-- LiteSpeed Cache rules (ARCHITECTURE.md §7): Phase 2 step 6.

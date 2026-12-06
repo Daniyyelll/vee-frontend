@@ -175,12 +175,18 @@ wp-admin. `src/admin` (~2,400 lines) is deleted after launch, not ported. A cust
 ### D9 — One repo, build in CI, Hostinger Git deploys the artifact
 - `vee-frontend` holds `wordpress/` (theme PHP, `vee-core`, local Compose).
 - GitHub Actions (`.github/workflows/deploy.yml`): `npm ci`, format check, `npm test`,
-  `npm run build:theme` → publish the built theme and `vee-core` to deploy branches
-  with `scripts/publish-branch.sh` (one new commit per deploy, skipped when unchanged).
-- Branches per target: `deploy-<target>-theme` → `public_html/wp-content/themes/vee`,
-  `deploy-<target>-vee-core` → `public_html/wp-content/mu-plugins/vee-core`, each a
-  Hostinger Git deployment (hPanel → Advanced → Git). Separate folders, because a
-  deploy replaces its whole target folder (R9).
+  `npm run build:theme` → publish the built theme to a deploy branch with
+  `scripts/publish-branch.sh` (one new commit per deploy, skipped when unchanged).
+- **One branch per target:** `deploy-<target>` → `public_html/wp-content/themes/vee`,
+  one Hostinger Git deployment (hPanel → Advanced → GIT). Hostinger allows **one Git
+  deployment per website** (checked 2026-12-06: hPanel's automatic deployments and its
+  API hold a single repository, branch and directory per site), so `vee-core` ships
+  inside the theme folder (`themes/vee/vee-core/`) and a loader in `mu-plugins` runs it
+  (D11). The deploy owns only the theme folder (R9).
+- Each deploy also carries the previous build's hashed files
+  (`scripts/keep-previous-assets.sh`), and the theme purges LiteSpeed's page cache on
+  the first request after a new build (`inc/cache.php`), so a page cached before a
+  deploy never points at deleted files (R11).
 - **Staging deploys on every push to `main`; production only by running the workflow
   by hand** (Actions → Deploy → Run workflow → production), and only from `main`.
 - Rollback: revert the deploy branch to an earlier commit, or re-run the workflow on an
@@ -196,7 +202,10 @@ volumes** (bind-mounting DB data under `/mnt/c` breaks on WSL). Vite's dev proxy
 ### D11 — `vee-core` is a must-use plugin
 It carries rules the storefront cannot work without (EG locale, rate limiting, later
 the `vee/v1` routes). As an mu-plugin it cannot be deactivated from wp-admin, which
-would otherwise silently re-require postcodes and break every checkout.
+would otherwise silently re-require postcodes and break every checkout. Its file lives
+in the theme folder only so that the one Git deployment delivers it (D9); the loader
+`mu-plugins/vee-core-loader.php` requires it by path, whichever theme is active, and
+logs an error plus an admin notice if it is missing.
 
 ---
 
@@ -267,7 +276,7 @@ for a write.
 |---|---|
 | Guest HTML for `/`, `/collection`, `/products/*` | ✅ page cache |
 | `/wp-content/themes/vee/dist/*` (hashed assets) | ✅ long-lived, immutable |
-| `/wp-json/wc/store/v1/products*`, `/products/categories` | ✅ short TTL is acceptable (public) |
+| `/wp-json/wc/store/v1/products*`, `/products/categories` | ❌ not cached: LiteSpeed's "Cache REST API" is off for all of `/wp-json` (decided 2026-12-06) |
 | `/wp-json/wc/store/v1/cart*`, `/checkout*`, `/order/*`, `/batch` | ❌ never |
 | `/wp-json/vee/v1/*` | ❌ never |
 | Logged-in users, `/wp-admin`, `/checkout/order-received/*` | ❌ never |
@@ -275,6 +284,14 @@ for a write.
 
 Verified on staging in Phase 2 with two browsers (one cart must never appear in the
 other).
+
+LiteSpeed Cache settings (`docs/SITE_SETTINGS.md`): **Cache REST API off.** It is on by
+default, and a cached Store API response could hand one shopper's cart to another (R2);
+turning it off for the whole REST API is simpler than listing every private route and
+remembering to extend the list. The cost is that catalog requests always run PHP; the
+product page needs none on first load (boot JSON), so revisit only if `/products` is
+measured slow. **Do Not Cache URIs** `^/checkout` and `^/order-confirmation` back up the
+no-cache headers WooCommerce and the theme already send. Deploys and cached pages: D9.
 
 ---
 
@@ -290,13 +307,14 @@ vee-frontend/
 ├── wordpress/
 │   ├── docker-compose.yml  # local MariaDB + WordPress + wp-cli
 │   ├── themes/vee/         # shell theme (PHP); CI copies Vite dist/ into it
+│   │   └── vee-core/       # must-use plugin; deploys with the theme (D9, D11)
 │   ├── mu-plugins/vee-core-loader.php  # copied once per site
-│   ├── mu-plugins/vee-core/vee-core.php  # deployed by Git
 │   └── fixtures/           # real Store API responses captured in Phase 0
 ├── docs/
 │   ├── ARCHITECTURE.md     # this file
 │   └── PHASE0_SPIKE.md
 ├── scripts/publish-branch.sh      # CI: build output → deploy branch
+├── scripts/keep-previous-assets.sh  # CI: previous build's files ride along (R11)
 └── .github/workflows/deploy.yml   # test, build, publish
 ```
 
@@ -333,8 +351,9 @@ vee-frontend/
 | R6 | Plugin update breaks the store | Medium | Few plugins, staging first, daily backups |
 | R7 | Brute force on login | Medium (Phase 4) | Rate-limited `vee/v1/session`, 2FA for staff |
 | R8 | `vee-core` disabled → postcode required again | Medium | It is an mu-plugin (D11) |
-| R9 | Hostinger Git deploy replaces the target directory | Low | Each artifact deploys to its own directory; never `public_html` root |
+| R9 | Hostinger Git deploy replaces the target directory, and hPanel's default target is `public_html` itself | **High if misconfigured** | One deployment into `public_html/wp-content/themes/vee` only; never the default root; backup before the first deploy |
 | R10 | PHP memory below WooCommerce's 256 MB recommendation: fatal errors under load or in cron | Medium | Found in Phase 0 (PHP's default 128M exhausted on WP-CLI). `WP_MEMORY_LIMIT` = 256M; verify the effective value on staging |
+| R11 | A deploy deletes the hashed files that cached pages still name → blank pages until the cache is purged | High after every deploy | Previous build's files kept for one deploy; theme purges the page cache on the first request after a new build (D9) |
 
 ---
 
@@ -460,11 +479,11 @@ launch, for testing plugin updates against real data (R6).
 | 6 | Staging site, Hostinger Git hookup, LiteSpeed rules (§7) | Owner in hPanel with click-by-click steps |
 | 7 | Gate (§12 table) | COD order on staging; two-browser cart check; memory ≥ 256 MB |
 
-Deploy note for step 5: Hostinger adds its own must-use plugins (for example "Preview
-Domain" on temporary domains, <https://docs.hostinger.com/wordpress/hostinger-plugins>),
-so a Git deploy must never own `wp-content/mu-plugins` itself (R9). `vee-core` deploys
-into `mu-plugins/vee-core/`, and a one-line loader file in `mu-plugins/` requires it
-(WordPress loads only top-level files in `mu-plugins`).
+Deploy note: Hostinger adds its own must-use plugins (for example "Preview Domain" on
+temporary domains, <https://docs.hostinger.com/wordpress/hostinger-plugins>), so a Git
+deploy must never own `wp-content/mu-plugins` itself (R9). `vee-core` deploys inside the
+theme folder (`themes/vee/vee-core/`, since step 6), and a one-line loader file in
+`mu-plugins/` requires it (WordPress loads only top-level files in `mu-plugins`).
 
 ### 12.4 Phase 2 progress
 
@@ -601,7 +620,7 @@ cannot run. From here on: short branches merged into `main`.
 
 **Step 5 (2026-12-05): CI and deploy branches.** `.github/workflows/deploy.yml` and
 `scripts/publish-branch.sh` as described in D9. `vee-core` moved to
-`wordpress/mu-plugins/vee-core/vee-core.php` with a loader
+`wordpress/mu-plugins/vee-core/vee-core.php` (into the theme folder in step 6) with a loader
 (`mu-plugins/vee-core-loader.php`), so the local layout is the production layout.
 Verified locally: the loader applies the EG locale and rate limit as before; with
 `vee-core` missing, WooCommerce requires a postcode again (every Egyptian checkout would
@@ -610,6 +629,63 @@ run against a local bare remote: first publish, unchanged build → no commit, e
 additions published, **deleted files removed from the branch**, history kept, working
 tree and index untouched. Not yet verified: a run on GitHub itself (needs the first
 push).
+First CI run on GitHub (2026-12-06): green in 41 s; it published `deploy-staging-theme`
+and `deploy-staging-vee-core`, both superseded by `deploy-staging` in step 6.
+
+**Step 6 (2026-12-06): code part done; hPanel part is the owner's, with
+`docs/STAGING_SETUP.md`.** Found before wiring hPanel: Hostinger allows **one Git
+deployment per website** (new sites get only the GitHub-app "automatic deployments";
+hPanel and the API keep one repository, branch and directory per site). Decided with
+the owner: **one deploy branch per target**, `deploy-<target>` →
+`wp-content/themes/vee`, with `vee-core` inside the theme folder and the loader pointing
+there (D9, D11). Also in this step:
+- **R11, stale cached pages after a deploy.** A deploy replaces `dist/`, so the hashed
+  files that LiteSpeed-cached pages name disappear. CI now copies the previous build's
+  files into each deploy (`scripts/keep-previous-assets.sh`: only the files the previous
+  manifest names, so old builds never pile up; an unchanged build keeps the previous
+  tree exactly, so it does not redeploy), and `inc/cache.php` fires LiteSpeed's
+  `litespeed_purge_all` on the first request that runs PHP after a new build.
+- **LiteSpeed:** Cache REST API off; Do Not Cache URIs `^/checkout`,
+  `^/order-confirmation` (§7).
+- **Site settings as a script:** `wordpress/setup/site-settings.php`
+  (`wp eval-file … staging|production`) applies every database setting in
+  `docs/SITE_SETTINGS.md`, idempotently (`set`/`ok` per line); `staging` also turns
+  indexing off and adds the test category and product (photo from the deployed theme).
+  Tested on a **fresh** WordPress (probe stack: install, WooCommerce + Rank Math, theme,
+  script) → `test:wp` 21/21; on the local site it changed nothing. The fresh site found
+  two things the local site had hidden:
+  - **Rank Math is inert until its account screen is answered** (connect or skip):
+    no SEO head, no sitemap. The local site had been skipped in Phase 0. The script
+    sets `rank_math_registration_skip` (Rank Math's own flag, checked in
+    `Conditional::is_invalid_registration()`).
+  - **"Discourage search engines" makes Rank Math drop the canonical link**, so
+    `test:wp` now expects a canonical only on an indexable site.
+  - Also seen: the first admin-context WP-CLI command after activating Rank Math stops
+    silently with exit 0 (its welcome redirect). Harmless; rerun.
+- **`npm run test:wp` against a password-protected site:** `VEE_WP_AUTH=user:password`.
+  Behind hPanel's password prompt the browser sends a Basic auth header on every
+  request, which WordPress can try as an Application Password login. Checked locally
+  (WooCommerce 11.3): the Store API answers 200 with such a header, both with and
+  without an Application Password on the site.
+
+Verified locally: Apache and WP-CLI both apply the EG locale from the new path; with the
+folder hidden, postcode is required again and the loader logs the new path; a direct
+HTTP request for `vee-core.php` returns an empty 200 (`ABSPATH` guard); the purge fires
+once per new build and not again; `npm test` 259 and `npm run test:wp` 21 green (also
+with an auth header set). The publish flow was rehearsed against a local bare remote
+for builds A → B → C → C again → D: each deploy holds its own files plus exactly the
+previous build's, the unchanged rebuild published nothing, and kept binaries are
+byte-identical. Not verified: LiteSpeed's purge on Hostinger itself (part of the step 7
+gate) and whether LiteSpeed caches pages for requests behind hPanel's password prompt.
+
+**Resume here (next session).**
+1. Owner: review and approve the push of branch `phase-2-step-6-single-deploy` → `main`
+   (CI then publishes `deploy-staging`). After it, delete the two superseded branches
+   on GitHub: `git push origin --delete deploy-staging-theme deploy-staging-vee-core`.
+2. Owner: work through `docs/STAGING_SETUP.md` (Part A needs no push; Parts B–C need
+   `deploy-staging` and the script on `main`), reporting back at each checkpoint.
+3. Then step 7 (the gate): `test:wp` against staging, COD order, two-browser cache check,
+   memory ≥ 256 MB.
 
 ---
 
@@ -643,4 +719,3 @@ push).
   → `false` is the fallback.
 - Canonical host: `veebeauty.store` (apex) with `www` → 301 to apex. Confirm when DNS
   is set up.
-- Whether `vee-core` deploys from the same branch as the theme or its own (Phase 2).
