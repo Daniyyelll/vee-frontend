@@ -696,6 +696,12 @@ gate).
    loader answer 200 (a missing file answers 404), the home page is the shell with
    its hashed bundle (200, CDN MISS on first fetch). Storefront routes 404 and the
    page is still `index, follow` until Part C.
+   Part C done (2026-12-06): script run twice on staging (second run all `ok`).
+   **`npm run test:wp` against staging: 21/21.** Product page `noindex, nofollow`, the
+   STAGING promo in the boot JSON, no `x-litespeed-cache` header yet (Part D). The
+   script's CLI printed `WP_MEMORY_LIMIT: 40M` (core's default; WordPress only
+   raises PHP's limit) while WooCommerce → Status reports 2 GB for web requests, so
+   R10 holds; the check line now says where to read the real value.
 1. Done: push of branch `phase-2-step-6-single-deploy` → `main`
    (CI then publishes `deploy-staging`). After it, delete the two superseded branches
    on GitHub: `git push origin --delete deploy-staging-theme deploy-staging-vee-core`.

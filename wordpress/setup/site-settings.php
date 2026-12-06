@@ -320,5 +320,7 @@ WP_CLI::log( '' );
 WP_CLI::log( 'Checks:' );
 WP_CLI::log( '  Vee Core loaded (EG postcode optional): ' . ( false === $vee_locale ? 'yes' : 'NO - upload the loader / deploy the theme' ) );
 WP_CLI::log( '  Active theme: ' . get_stylesheet() );
-WP_CLI::log( '  WP_MEMORY_LIMIT: ' . WP_MEMORY_LIMIT . ', PHP memory_limit: ' . ini_get( 'memory_limit' ) );
+// WordPress only raises PHP's memory limit to WP_MEMORY_LIMIT, never lowers it, and the
+// CLI runs with its own php.ini. The limit web requests get is in WooCommerce → Status.
+WP_CLI::log( '  WP_MEMORY_LIMIT: ' . WP_MEMORY_LIMIT . ' (a floor; web requests: WooCommerce → Status → WP memory limit, needs ≥ 256 MB)' );
 WP_CLI::success( "Settings applied for $vee_target." );
