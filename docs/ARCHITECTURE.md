@@ -450,7 +450,7 @@ Verified facts: a published product with no price arrives as `price: "0"`,
 `is_purchasable: false` (shown unavailable; no crash). Review `date_created_gmt` has no
 time zone. Fixtures added: `store-cart-empty.json`, `store-reviews-lip-balm.json`.
 
-**Resume here (next session).** Branch `phase-1-woo-adapter` is committed, not pushed;
+**Phase 1 handover (historical).** Branch `phase-1-woo-adapter` is committed, not pushed;
 the owner asked to hold the merge and push for now.
 1. Done: copy from `fb742b8` kept ("Discover" label, "Newsletter is coming soon.");
    both tests updated. "Sign-up" means accounts, which stay in Phase 4.
