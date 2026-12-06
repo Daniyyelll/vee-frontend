@@ -47,3 +47,13 @@ add_filter(
 		);
 	}
 );
+
+/*
+ * WooCommerce's "Coming soon" mode must never run under the Vee theme. The theme still
+ * renders the storefront, so the page looks fine, but WooCommerce marks store pages
+ * `Cache-Control: max-age=60` (Hostinger's CDN then caches them) and enqueues its own
+ * front-end assets. On staging the option turned itself back on after it had been set
+ * to "no" (ARCHITECTURE.md §12.4 step 6), so it is pinned here rather than trusted to
+ * the database. Keeping a site private is done another way (docs/SITE_SETTINGS.md).
+ */
+add_filter( 'pre_option_woocommerce_coming_soon', fn() => 'no' );
