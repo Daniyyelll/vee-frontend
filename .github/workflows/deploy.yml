@@ -1,11 +1,13 @@
 # Build and deploy the storefront (ARCHITECTURE.md D9, §12.3 step 5).
 #
 # Hostinger's Git deploy copies a branch as-is and runs no build, so this workflow
-# tests and builds, then publishes only the result to deploy branches that Hostinger
-# pulls (hPanel → Advanced → Git, one deployment per branch):
+# tests and builds, then publishes only the result to one deploy branch per target
+# that Hostinger pulls (hPanel → Advanced → GIT):
 #
-#   deploy-<target>-theme     → public_html/wp-content/themes/vee
-#   deploy-<target>-vee-core  → public_html/wp-content/mu-plugins/vee-core
+#   deploy-<target>  → public_html/wp-content/themes/vee
+#
+# Hostinger allows one Git deployment per website, so Vee Core travels inside the
+# theme folder (vee-core/) and a loader in mu-plugins runs it (ARCHITECTURE.md D9).
 #
 # Every push to main deploys to staging. Production deploys only when someone runs
 # this workflow by hand (Actions → Deploy → Run workflow → production), and only
@@ -57,15 +59,16 @@ jobs:
       # Type-checks (tsc -b) and builds into wordpress/themes/vee/dist.
       - run: npm run build:theme
 
-      - name: Assemble the theme and Vee Core
+      - name: Assemble the theme (with Vee Core inside)
         run: |
-          mkdir -p out/theme out/vee-core
+          mkdir -p out/theme
           cp -R wordpress/themes/vee/. out/theme/
-          cp -R wordpress/mu-plugins/vee-core/. out/vee-core/
           # Without the manifest every storefront page answers 503 (inc/vite.php).
           test -s out/theme/dist/.vite/manifest.json
+          # Without Vee Core every Egyptian checkout requires a postcode and fails.
+          test -s out/theme/vee-core/vee-core.php
 
-      - name: Publish the deploy branches
+      - name: Publish the deploy branch
         env:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
@@ -73,5 +76,6 @@ jobs:
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
           source="${GITHUB_SHA::7} ($GITHUB_REF_NAME)"
-          bash scripts/publish-branch.sh out/theme "deploy-$TARGET-theme" "Theme from $source"
-          bash scripts/publish-branch.sh out/vee-core "deploy-$TARGET-vee-core" "Vee Core from $source"
+          # Pages cached before this deploy still name the previous build's files.
+          bash scripts/keep-previous-assets.sh out/theme "deploy-$TARGET"
+          bash scripts/publish-branch.sh out/theme "deploy-$TARGET" "Theme and Vee Core from $source"

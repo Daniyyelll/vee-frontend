@@ -36,6 +36,12 @@ function externalAssets(html) {
   return [...scripts, ...styles].map((match) => sameSitePath(match[1]));
 }
 
+/** True when the whole site asks search engines to stay away (staging). */
+async function siteIsNoindex() {
+  const { html } = await page("/");
+  return /<meta name="robots" content="[^"]*noindex/.test(html);
+}
+
 /** The boot JSON the theme embeds for the page (ARCHITECTURE.md D2). */
 function bootOf(html) {
   const match = html.match(
@@ -175,10 +181,16 @@ describe("shell theme", () => {
     const { response, html } = await page("/collection/lip-care");
     assert.equal(response.status, 200);
     assertShell(html, "/collection/lip-care");
-    assert.match(
-      html,
-      /<link rel="canonical" href="[^"]*\/collection\/lip-care"/,
-    );
+    // A site that discourages search engines (staging) is noindex on every page,
+    // and Rank Math then prints no canonical link. Production must have one.
+    if (await siteIsNoindex()) {
+      assert.match(html, /<meta name="robots" content="[^"]*noindex/);
+    } else {
+      assert.match(
+        html,
+        /<link rel="canonical" href="[^"]*\/collection\/lip-care"/,
+      );
+    }
 
     assert.equal((await get("/collection/no-such-category")).status, 404);
     assert.equal((await get("/product-category/lip-care")).status, 404);
