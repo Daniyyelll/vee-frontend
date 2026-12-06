@@ -636,7 +636,7 @@ push).
 First CI run on GitHub (2026-12-06): green in 41 s; it published `deploy-staging-theme`
 and `deploy-staging-vee-core`, both superseded by `deploy-staging` in step 6.
 
-**Step 6 (2026-12-06): code part done; hPanel part is the owner's, with
+**Step 6 (2026-12-06): done.** (Code part, then the hPanel part by the owner, with
 `docs/STAGING_SETUP.md`.** Found before wiring hPanel: Hostinger allows **one Git
 deployment per website** (new sites get only the GitHub-app "automatic deployments";
 hPanel and the API keep one repository, branch and directory per site). Decided with
@@ -720,6 +720,19 @@ gate).
    (`pre_option_` filter): locally with the database set to `yes`, WordPress reads
    `no`, no header, 21/21. Side effect: `wp option update woocommerce_coming_soon`
    does nothing while Vee Core loads; the script's line then always says `ok`.
+   After the push (`a5b6865` → `deploy-staging` `889ebd8`), the owner deleted the
+   LiteSpeed, Hostinger AI and Reach plugins and flushed the cache: every store page
+   `DYNAMIC` with no `Cache-Control`, `/order-confirmation` `no-store`, the three plugin
+   folders 404, **`test:wp` against staging 21/21. Step 6 closed.**
+
+**Step 7 (gate), started 2026-12-06.**
+- Memory: ✅ WooCommerce → Status, WP memory limit 2 GB (Part A).
+- Carts, server side: ✅ two cookie jars against staging's Store API. A added 2 ×
+  Lip Balm (HTTP 201, total `34000` EGP minor units); B and a cookie-less visitor read
+  `items_count=0` on two rounds. Cart answers `Cache-Control: no-store`, CDN `BYPASS`.
+- Owner, in browsers: one COD order end to end (its "Customer IP" must equal the
+  owner's public IP, not a CDN edge; else rate limits are shared, §9); the two-browser
+  bag check.
 1. Done: push of branch `phase-2-step-6-single-deploy` → `main`
    (CI then publishes `deploy-staging`). After it, delete the two superseded branches
    on GitHub: `git push origin --delete deploy-staging-theme deploy-staging-vee-core`.
