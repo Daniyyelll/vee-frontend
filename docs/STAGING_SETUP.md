@@ -146,12 +146,22 @@ where it found nothing to change.
   **Terminal** in the toolbar. If it asks **Turn on SSH to use the terminal?**, click
   **Turn on SSH**.
 
-- [ ] **C2. Check WP-CLI works:**
+- [ ] **C2. Go to the staging site's folder.** The terminal opens in your home
+  folder, and every website on the plan has its own folder there:
+  ```sh
+  ls -d ~/domains/*/public_html
+  cd ~/domains/<staging address>/public_html
+  wp option get home
+  ```
+  **You should see** a list of site folders, then the **staging** address printed by
+  the last command. If it prints any other site, `cd` again before going on.
+
+- [ ] **C2b. Check WP-CLI works:**
   ```sh
   wp core version
   ```
-  **You should see** a version number such as `7.1.5`. If you see `command not
-  found` or an error about not finding WordPress, stop and send it to Stark.
+  **You should see** a version number such as `7.1.5`.
+  (The script also refuses to run on any site whose theme isn't Vee Shell.)
 
 - [ ] **C3. Download the script into your home folder** (outside `public_html`, so
   it is never reachable from the web), then read what you are about to run:

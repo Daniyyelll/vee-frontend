@@ -19,6 +19,11 @@ if ( ! in_array( $vee_target, array( 'staging', 'production' ), true ) ) {
 if ( ! class_exists( 'WooCommerce' ) ) {
 	WP_CLI::error( 'WooCommerce is not active. Activate it first, then run this again.' );
 }
+// This rewrites store-wide settings (currency, shipping, pages). One hosting plan can
+// hold several WordPress sites, so refuse to touch any site that isn't a Vee site.
+if ( 'vee' !== get_stylesheet() ) {
+	WP_CLI::error( sprintf( 'This site (%s) runs the "%s" theme, not Vee Shell. Nothing was changed. Check you are in the right site folder; on a new Vee site, activate Vee Shell first.', home_url(), get_stylesheet() ) );
+}
 
 /** Prints one result line. */
 function vee_report( string $what, bool $changed ): void {
@@ -314,6 +319,6 @@ $vee_locale = WC()->countries->get_country_locale()['EG']['postcode']['required'
 WP_CLI::log( '' );
 WP_CLI::log( 'Checks:' );
 WP_CLI::log( '  Vee Core loaded (EG postcode optional): ' . ( false === $vee_locale ? 'yes' : 'NO - upload the loader / deploy the theme' ) );
-WP_CLI::log( '  Active theme: ' . get_stylesheet() . ( 'vee' === get_stylesheet() ? '' : '  <- activate "Vee Shell" in Appearance → Themes' ) );
+WP_CLI::log( '  Active theme: ' . get_stylesheet() );
 WP_CLI::log( '  WP_MEMORY_LIMIT: ' . WP_MEMORY_LIMIT . ', PHP memory_limit: ' . ini_get( 'memory_limit' ) );
 WP_CLI::success( "Settings applied for $vee_target." );
