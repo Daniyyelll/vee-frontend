@@ -221,8 +221,40 @@ if ( is_array( $vee_titles ) && is_array( $vee_sitemap ) ) {
 	WP_CLI::warning( 'Rank Math options not found. Activate Rank Math SEO (and open it once in wp-admin), then run this again.' );
 }
 
-// Staging only: one category and one product to test with (the photo ships with the theme).
+// Staging only: the site has no password (a password stops the CDN and LiteSpeed from
+// caching, so staging would not behave like production; ARCHITECTURE.md §12.4 step 6).
+// Instead: a banner every visitor sees, no email to whoever places an order, and the
+// test category and product below.
 if ( 'staging' === $vee_target ) {
+	$vee_mods    = get_option( 'theme_mods_vee', array() );
+	$vee_mods    = is_array( $vee_mods ) ? $vee_mods : array();
+	$vee_changed = '' === (string) ( $vee_mods['vee_promo_text'] ?? '' );
+	if ( $vee_changed ) {
+		// Same shape as Appearance → Customize → Vee landing page → Promo message.
+		$vee_mods['vee_promo_text'] = 'STAGING: a test store. Orders are not real and nothing ships.';
+		$vee_mods['vee_promo_link'] = '';
+		update_option( 'theme_mods_vee', $vee_mods );
+	}
+	vee_report( 'Staging banner (promo bar): "' . $vee_mods['vee_promo_text'] . '"', $vee_changed );
+
+	// Customer emails off: a stranger's test order must not email them from Vee.
+	// Staff emails (new order to the admin address) stay on.
+	$vee_off = array();
+	foreach ( WC()->mailer()->get_emails() as $vee_email ) {
+		if ( ! $vee_email->is_customer_email() || $vee_email->is_manual() ) {
+			continue;
+		}
+		$vee_key      = "woocommerce_{$vee_email->id}_settings";
+		$vee_settings = get_option( $vee_key, array() );
+		$vee_settings = is_array( $vee_settings ) ? $vee_settings : array();
+		if ( 'no' !== ( $vee_settings['enabled'] ?? '' ) ) {
+			$vee_settings['enabled'] = 'no';
+			update_option( $vee_key, $vee_settings );
+			$vee_off[] = $vee_email->id;
+		}
+	}
+	vee_report( 'Customer emails off' . ( $vee_off ? ' (' . implode( ', ', $vee_off ) . ')' : '' ), (bool) $vee_off );
+
 	$vee_term    = get_term_by( 'slug', 'lip-care', 'product_cat' );
 	$vee_changed = ! $vee_term;
 	if ( $vee_changed ) {

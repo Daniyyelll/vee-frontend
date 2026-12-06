@@ -15,9 +15,8 @@ wp eval-file site-settings.php staging      # or: production (indexable, no test
 On Hostinger, run it from File Manager → Terminal (walkthrough: `docs/STAGING_SETUP.md`);
 locally: `docker compose -f wordpress/docker-compose.yml run --rm -T cli wp eval-file - production < wordpress/setup/site-settings.php`.
 
-Check a site against this list with `VEE_WP_URL=https://… npm run test:wp` (plus
-`VEE_WP_AUTH=user:password` behind a password prompt); the **Test** column names the
-check that catches a wrong value.
+Check a site against this list with `VEE_WP_URL=https://… npm run test:wp`; the
+**Test** column names the check that catches a wrong value.
 
 WP-CLI commands run locally as
 `docker compose -f wordpress/docker-compose.yml run --rm cli <command>`; on Hostinger
@@ -106,5 +105,6 @@ email marketing). Fewer plugins, fewer surprises (ARCHITECTURE.md §9).
 | Setting | Value | Why |
 |---|---|---|
 | Search engine visibility | Settings → Reading → **Discourage search engines** ✔ | A duplicate store must not be indexed |
-| Access | Password protection in hPanel (not "coming soon", which replaces the storefront for guests) | Keeps the public out while guest checkout still works for testing |
-| Order emails | To the owner's address only | No real customer is ever emailed from staging |
+| Access | **No** site password, **no** "coming soon" (the script's `staging` run handles the rest) | A password makes the CDN bypass its cache (and "coming soon" replaces the storefront), so staging would not behave like production |
+| Staging banner | Promo bar: `STAGING: a test store. Orders are not real and nothing ships.` (script, only when the promo is empty) | Anyone who finds the site knows it is not a store |
+| Customer emails | All WooCommerce customer emails **off** (script); staff emails (new order) stay on, to the admin address | Nobody who places a test order is ever emailed from staging. Turn one on briefly to test its template |

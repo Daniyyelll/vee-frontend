@@ -4,10 +4,6 @@
 //
 //   npm run test:wp
 //   VEE_WP_URL=https://staging.example npm run test:wp
-//
-// A password-protected site (hPanel → Password Protect Directories) also needs
-// VEE_WP_AUTH=user:password. Read it with `read -rs VEE_WP_AUTH; export VEE_WP_AUTH`
-// so the password stays out of shell history.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -16,13 +12,9 @@ const site = (process.env.VEE_WP_URL || "http://localhost:8097").replace(
   "",
 );
 const themeBase = "/wp-content/themes/vee/dist/";
-const auth = process.env.VEE_WP_AUTH;
-const headers = auth
-  ? { authorization: `Basic ${Buffer.from(auth).toString("base64")}` }
-  : {};
 
 function get(path) {
-  return fetch(site + path, { redirect: "manual", headers });
+  return fetch(site + path, { redirect: "manual" });
 }
 
 async function page(path) {

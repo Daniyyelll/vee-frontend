@@ -464,8 +464,8 @@ Hosting facts for this phase: the Hostinger plan **includes the WordPress stagin
 tool** (confirmed by the owner). No domain is bought, so Phase 2 runs on a free
 temporary `*.hostingersite.com` site, which Hostinger supports for WordPress
 (<https://docs.hostinger.com/getting-started/creating-your-first-website>). That site
-is the staging site: search engines discouraged and password-protected, order emails
-to the owner only. The real domain, and the gate's two-browser check repeated on it,
+is the staging site: search engines discouraged, a STAGING banner, customer emails off
+(no site password since step 6). The real domain, and the gate's two-browser check repeated on it,
 belong to Phase 3. The built-in staging tool (a copy of live) becomes useful after
 launch, for testing plugin updates against real data (R6).
 
@@ -523,8 +523,8 @@ Decisions made in step 2:
   (`woocommerce_checkout_redirect_empty_cart`): the bag reaches the server cart only
   when the bridge syncs it.
 - **Coming soon off.** WooCommerce "Site visibility" was "coming soon", which served
-  guests WooCommerce's placeholder instead of the theme. Staging uses hPanel password
-  protection instead.
+  guests WooCommerce's placeholder instead of the theme. Staging uses a banner and
+  noindex instead (step 6).
 - Local test data: Lip Balm stock restored to 20 after order #28 used the last unit.
 
 **Step 3 (2026-12-05):** done. `npm test` 246, `npm run test:wp` 14, all green; checked
@@ -662,21 +662,24 @@ there (D9, D11). Also in this step:
     `test:wp` now expects a canonical only on an indexable site.
   - Also seen: the first admin-context WP-CLI command after activating Rank Math stops
     silently with exit 0 (its welcome redirect). Harmless; rerun.
-- **`npm run test:wp` against a password-protected site:** `VEE_WP_AUTH=user:password`.
-  Behind hPanel's password prompt the browser sends a Basic auth header on every
-  request, which WordPress can try as an Application Password login. Checked locally
-  (WooCommerce 11.3): the Store API answers 200 with such a header, both with and
-  without an Application Password on the site.
+- **No password on staging (decided with the owner, 2026-12-06).** hPanel's directory
+  protection offered only `/` and re-prompted on every navigation. More to the point,
+  a request carrying Basic auth makes Hostinger's CDN answer `x-hcdn-cache-status:
+  BYPASS` (measured), and LiteSpeed likely skips such requests too, so a protected
+  staging cannot test the caching that R2 and R11 are about. Instead the script's
+  `staging` run sets a promo-bar banner ("STAGING: a test store…", only if the promo
+  is empty) and turns off every non-manual WooCommerce customer email; noindex and
+  test-only data stay. Fresh-site probe: 21/21 with the banner in the boot JSON. A
+  `VEE_WP_AUTH` option for `test:wp`, added earlier in this step, was removed again.
 
 Verified locally: Apache and WP-CLI both apply the EG locale from the new path; with the
 folder hidden, postcode is required again and the loader logs the new path; a direct
 HTTP request for `vee-core.php` returns an empty 200 (`ABSPATH` guard); the purge fires
-once per new build and not again; `npm test` 259 and `npm run test:wp` 21 green (also
-with an auth header set). The publish flow was rehearsed against a local bare remote
+once per new build and not again; `npm test` 259 and `npm run test:wp` 21 green. The publish flow was rehearsed against a local bare remote
 for builds A → B → C → C again → D: each deploy holds its own files plus exactly the
 previous build's, the unchanged rebuild published nothing, and kept binaries are
 byte-identical. Not verified: LiteSpeed's purge on Hostinger itself (part of the step 7
-gate) and whether LiteSpeed caches pages for requests behind hPanel's password prompt.
+gate).
 
 **Resume here (next session).**
 0. Part A done (2026-12-06). Measured from outside: PHP 8.3.37; WooCommerce reports a
@@ -684,8 +687,7 @@ gate) and whether LiteSpeed caches pages for requests behind hPanel's password p
    Store API cart answered `x-hcdn-cache-status: DYNAMIC`, so it isn't cached there);
    **no LiteSpeed Cache plugin on a new site** (Part D now starts with hPanel's
    LiteSpeed toggle); the Preview Domain robots.txt blocks only Googlebot while the
-   page says `index, follow`; **password protection was not active** at first check
-   (`/` answered 200 with no auth challenge). Pre-installed plugins: Hostinger AI,
+   page says `index, follow` until Part C. No site password (see above). Pre-installed plugins: Hostinger AI,
    Hub, Reach, Tools. Remove AI and Reach (SITE_SETTINGS.md). The staging URL stays
    out of this public repo.
 1. Owner: review and approve the push of branch `phase-2-step-6-single-deploy` → `main`

@@ -13,7 +13,7 @@ Facts behind these steps: Hostinger's docs as of 1 December 2026. If a button is
 named slightly differently on your screen, pick the closest one and mention it at the
 next checkpoint. Background and decisions: `docs/ARCHITECTURE.md` §12.4 step 6.
 
-**You need:** your hPanel login, a password manager (two new passwords), and about an
+**You need:** your hPanel login, a password manager (one new password), and about an
 hour. Part B needs the deploy branch `deploy-staging` on GitHub, which exists after
 you push this change (Stark gives the commands).
 
@@ -43,14 +43,15 @@ you push this change (Stark gives the commands).
   temporary address shows a default WordPress page.
   **Undo:** Websites → this site → delete it. Nothing else is affected.
 
-- [ ] **A5. Lock it with a password.** Site dashboard → **Advanced** → **Password
-  Protect Directories** → directory **`public_html`** → username `staging` → a new
-  strong password (save it) → **Protect**.
-  **You should see** a browser login prompt when you open the temporary address
-  (use a private window). wp-admin is behind it too, so you log in twice from now on.
-  **Why not WooCommerce's "Coming soon" mode:** it replaces the storefront for every
-  guest, so we could not test the store.
-  **Undo:** same page → remove `public_html` from the list.
+- [ ] **A5. No site password.** Leave **Advanced → Password Protect Directories**
+  empty. If you added `public_html` or `/` there, remove it.
+  **Why:** a browser that has the password sends it with every request, and
+  Hostinger's CDN then stops caching (we measured `x-hcdn-cache-status: BYPASS`), so
+  staging would not behave like the real store. Staging stays private enough without
+  one: Part C turns on "discourage search engines", puts a **STAGING** banner on every
+  page, switches off every email to shoppers, and the store holds only test data.
+  WooCommerce's "Coming soon" mode is no good either: it replaces the storefront for
+  every guest.
 
 - [ ] **A6. PHP version.** Site dashboard → **Advanced** → **PHP Configuration** →
   **PHP 8.3** → save. That is what the local site runs, so it is what we tested.
@@ -165,7 +166,8 @@ where it found nothing to change.
   ```sh
   wp eval-file ~/vee-site-settings.php staging
   ```
-  **You should see** about 25 lines starting with `set`, then:
+  **You should see** about 28 lines starting with `set`, including
+  `Staging banner (promo bar)` and `Customer emails off (…)`, then:
   ```
   Checks:
     Vee Core loaded (EG postcode optional): yes
@@ -180,7 +182,7 @@ where it found nothing to change.
 - [ ] **C5. Run it a second time.** Every line now starts with `ok`. That shows
   everything saved.
 
-- [ ] **C6. Look at it** (private window, staging password): the home page; `/collection`;
+- [ ] **C6. Look at it** (private window): the home page; `/collection`;
   `/products/lip-balm` (with its photo); `/collection/lip-care`. All four should show
   the Vee storefront.
 
@@ -234,5 +236,5 @@ build's files so pages cached in between still work.
 ### Checkpoint D — send Stark
 
 "D done". Next is step 7, the Phase 2 gate, together: `test:wp` against staging (you
-run it with your staging password), one COD order, the two-browser cart check, and
+against the staging address), one COD order, the two-browser cart check, and
 the memory limit.
