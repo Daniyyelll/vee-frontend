@@ -329,9 +329,10 @@ vee-frontend/
 - No `wc/v3` keys in the bundle or the repo; secrets live only in hPanel/WordPress config.
 - Store API rate limiting **on** (D11: 25 POSTs / 10 s by filter). Checkout additionally
   limited by WooCommerce → Settings → Advanced → Features → "Rate limiting Checkout
-  block and Store API" (3 checkout POSTs / 60 s). On Hostinger, enable `proxy_support`
-  only after confirming which client-IP header the CDN sets; trusting a spoofable
-  `X-Forwarded-For` lets one bot rotate fake IPs.
+  block and Store API" (3 checkout POSTs / 60 s). `proxy_support` stays **off**:
+  Hostinger's CDN already hands PHP the real client address in `REMOTE_ADDR` (Phase 2
+  gate: a staging order recorded the owner's public IP). Trusting a forwarded header
+  instead would let one bot rotate fake IPs.
 - Fake COD orders: Egyptian mobile validation in the form, rate limits, and a phone
   confirmation before dispatch.
 - wp-admin: unique admin username, strong password, 2FA plugin, minimal plugin count,
@@ -686,79 +687,97 @@ previous build's, the unchanged rebuild published nothing, and kept binaries are
 byte-identical. Not verified: LiteSpeed's purge on Hostinger itself (part of the step 7
 gate).
 
-**Resume here (next session).**
-0. Part A done (2026-12-06). Measured from outside: PHP 8.3.37; WooCommerce reports a
-   2 GB WP memory limit (R10 met); Hostinger's CDN is in front (`Server: hcdn`; the
-   Store API cart answered `x-hcdn-cache-status: DYNAMIC`, so it isn't cached there);
-   **no LiteSpeed Cache plugin on a new site** (Part D now starts with hPanel's
-   LiteSpeed toggle); the Preview Domain robots.txt blocks only Googlebot while the
-   page says `index, follow` until Part C. No site password (see above). Pre-installed plugins: Hostinger AI,
-   Hub, Reach, Tools. Remove AI and Reach (SITE_SETTINGS.md). The staging URL stays
-   out of this public repo.
-   Part B done (2026-12-06): merge pushed (`b0a66b2`), CI green, `deploy-staging`
-   (`f1a50d9`) deployed by Hostinger into `themes/vee`, old deploy branches deleted,
-   Vee Shell active. From outside: theme files, `vee-core/vee-core.php` and the
-   loader answer 200 (a missing file answers 404), the home page is the shell with
-   its hashed bundle (200, CDN MISS on first fetch). Storefront routes 404 and the
-   page is still `index, follow` until Part C.
-   Part C done (2026-12-06): script run twice on staging (second run all `ok`).
-   **`npm run test:wp` against staging: 21/21.** Product page `noindex, nofollow`, the
-   STAGING promo in the boot JSON, no `x-litespeed-cache` header yet (Part D). The
-   script's CLI printed `WP_MEMORY_LIMIT: 40M` (core's default; WordPress only
-   raises PHP's limit) while WooCommerce → Status reports 2 GB for web requests, so
-   R10 holds; the check line now says where to read the real value.
-   Part D (2026-12-06): the hPanel LiteSpeed toggle was found already **on**
-   (`x-litespeed-cache: hit`) and Hostinger's CDN was holding those pages (`HIT`,
-   `Age: 220`): the CDN caches pages, despite Hostinger's docs. Measured cost/benefit
-   (0.1 s on the first page of a visit) → LiteSpeed off, plugin deleted. After that,
-   store pages still came back `Cache-Control: max-age=60` and CDN `HIT`: WooCommerce's
-   **"Coming soon" had turned itself back on** (only `ComingSoonRequestHandler` sends
-   that header, for store pages in "store pages only" mode); `test:wp` against staging
-   dropped to 15/21, the same six failures as a local reproduction. Cause not found
-   (it was `no` after Part C and 21/21; the LiteSpeed toggle and Hostinger Hub touched
-   the site in between). Fix: **Vee Core pins `woocommerce_coming_soon` to `no`**
-   (`pre_option_` filter): locally with the database set to `yes`, WordPress reads
-   `no`, no header, 21/21. Side effect: `wp option update woocommerce_coming_soon`
-   does nothing while Vee Core loads; the script's line then always says `ok`.
-   After the push (`a5b6865` → `deploy-staging` `889ebd8`), the owner deleted the
-   LiteSpeed, Hostinger AI and Reach plugins and flushed the cache: every store page
-   `DYNAMIC` with no `Cache-Control`, `/order-confirmation` `no-store`, the three plugin
-   folders 404, **`test:wp` against staging 21/21. Step 6 closed.**
+**Staging setup log (step 6, owner with `docs/STAGING_SETUP.md`).** The staging URL
+stays out of this public repo.
+- Part A (2026-12-06). Measured from outside: PHP 8.3.37; WooCommerce reports a 2 GB WP
+  memory limit (R10 met); Hostinger's CDN is in front (`Server: hcdn`); **no LiteSpeed
+  Cache plugin on a new site**; the Preview Domain robots.txt blocks only Googlebot.
+  Pre-installed plugins: Hostinger AI, Hub, Reach, Tools; AI and Reach deleted
+  (SITE_SETTINGS.md). No site password (decision above).
+- Part B: merge pushed (`b0a66b2`), CI green, `deploy-staging` deployed by Hostinger into
+  `themes/vee`, old deploy branches deleted, Vee Shell active. A missing file answers
+  404, so 200s for `vee-core/vee-core.php` and the loader prove both are in place.
+- Part C: script run twice (second run all `ok`); **`test:wp` against staging 21/21**;
+  `noindex, nofollow`; STAGING promo in the boot JSON. The CLI's
+  `WP_MEMORY_LIMIT: 40M` is core's default (WordPress only raises PHP's limit); web
+  requests get 2 GB. The check line now says where to read the real value.
+- Part D: the hPanel LiteSpeed toggle was found already **on** and Hostinger's CDN was
+  holding those pages (`HIT`, `Age: 220`): **the CDN caches pages**, despite its docs.
+  Measured benefit 0.1 s on the first page of a visit → LiteSpeed off, plugin deleted
+  (§7). Then store pages still came back `Cache-Control: max-age=60` and CDN `HIT`:
+  WooCommerce's **"Coming soon" had turned itself back on** (only
+  `ComingSoonRequestHandler` sends that header, on store pages in "store pages only"
+  mode); `test:wp` fell to 15/21, the same six failures as a local reproduction. Cause
+  not found (it was `no` after Part C; the LiteSpeed toggle and Hostinger Hub touched
+  the site in between). Fix: **Vee Core pins `woocommerce_coming_soon` to `no`**
+  (`pre_option_` filter); locally with the database at `yes`, WordPress reads `no`, no
+  header, 21/21. Side effect: `wp option update woocommerce_coming_soon` does nothing
+  while Vee Core loads. After the push (`a5b6865`): every store page `DYNAMIC` with no
+  `Cache-Control`, `/order-confirmation` `no-store`, the three plugin folders 404,
+  **`test:wp` against staging 21/21. Step 6 closed.**
 
-**Step 7 (gate), started 2026-12-06.**
-- Memory: ✅ WooCommerce → Status, WP memory limit 2 GB (Part A).
-- Carts, server side: ✅ two cookie jars against staging's Store API. A added 2 ×
-  Lip Balm (HTTP 201, total `34000` EGP minor units); B and a cookie-less visitor read
-  `items_count=0` on two rounds. Cart answers `Cache-Control: no-store`, CDN `BYPASS`.
-- Owner, in browsers: one COD order end to end (its "Customer IP" must equal the
-  owner's public IP, not a CDN edge; else rate limits are shared, §9); the two-browser
-  bag check.
-1. Done: push of branch `phase-2-step-6-single-deploy` → `main`
-   (CI then publishes `deploy-staging`). After it, delete the two superseded branches
-   on GitHub: `git push origin --delete deploy-staging-theme deploy-staging-vee-core`.
-2. Owner: work through `docs/STAGING_SETUP.md` (Part A needs no push; Parts B–C need
-   `deploy-staging` and the script on `main`), reporting back at each checkpoint.
-3. Then step 7 (the gate): `test:wp` against staging, COD order, two-browser cache check,
-   memory ≥ 256 MB, and **the client IP behind the CDN**: the COD order's "Customer IP"
-   in wp-admin must be the owner's real IP, not a CDN edge. Otherwise every shopper
-   shares one Store API rate-limit bucket (3 checkouts / 60 s for the whole store, §9).
+**Step 7, the gate (2026-12-06).**
+- Staging end to end: ✅ `test:wp` 21/21 (above); the owner placed a guest COD order in
+  a browser (Cairo address, order confirmation page, `processing` in wp-admin).
+- Cache rules, two browsers: ✅ the owner's two-browser bag check passed; server side,
+  two cookie jars against staging's Store API: A added 2 × Lip Balm (HTTP 201, total
+  `34000`), B and a cookie-less visitor read `items_count=0` on two rounds; cart answers
+  `Cache-Control: no-store`, CDN `BYPASS`.
+- Memory: ✅ 2 GB (WooCommerce → Status).
+- **Client IP behind the CDN: ✅** the order's Customer IP equals the owner's public IP.
+  Hostinger's CDN hands PHP the real client address in `REMOTE_ADDR`, so Store API rate
+  limits are per shopper with `proxy_support` off (§9).
+- Order emails did not arrive (no SMTP yet): expected, Phase 3 step 5.
+
+**Phase 2 PASSED (2026-12-06).**
+
+### 12.5 Phase 3 plan (drafted 2026-12-06)
+
+Goal and gate (§12 table): **one real order placed, delivered and marked completed** on
+the production site. Scope is §4's launch column: guest COD only; accounts stay behind
+`VITE_FEATURE_ACCOUNTS` (off unless `"true"`) until Phase 4, Paymob until Phase 5.
+
+Way of working, as in Phase 2: Stark builds and tests code locally and commits; the
+owner pushes, clicks in hPanel and wp-admin, and reports back at checkpoints. Agree
+each step's detail (and any decision below) at the start of the step, then record
+results in §12.6 Phase 3 progress. Code steps 1–3 need no domain and can run while the
+owner decides on it; step 4 blocks 5–7.
+
+| Step | Who | Deliverable | Verify |
+|---|---|---|---|
+| 1 | Stark | **Remove `src/admin`** and what only it uses: `AdminApp` and `/admin` handling in `src/main.tsx`, `src/api/admin.ts`, `landingApi.publish` (§5: "removed; wp-admin"). Confirm the theme build ships with accounts off | Unit tests green; built bundle contains no `AdminApp`/admin strings; `/admin` answers 404 from the theme; no sign-in UI with `VITE_FEATURE_ACCOUNTS` unset |
+| 2 | Stark builds, owner writes or approves text | **Policy pages**: privacy policy, terms, returns and delivery. Staff edit them as ordinary WordPress pages; the theme serves their slugs (routes allow-list and React route list), embeds the content in the boot JSON, React renders it in the store's layout; footer links; checkout links the terms. Rank Math lists them (pages are on in the sitemap) | `test:wp`: each page 200 with its title and content, unknown pages still 404; unit tests for the page component; content edited in wp-admin shows after reload |
+| 3 | Stark | **"Opening soon" holding page** in the store's design with **its own switch** (Appearance → Customize, not WooCommerce's "Coming soon", which Vee Core pins off). While closed: guests get the holding page on every storefront URL with `503` + `Retry-After` and `noindex`; staff (`manage_woocommerce`) see the real store; a private preview link (cookie, like WooCommerce's `woo-share`) lets the owner show it and lets `test:wp` run; **Vee Core refuses Store API checkout for guests** while closed, so bots cannot order through the API | `test:wp` in both states (closed: 503 holding page everywhere, checkout refused; preview link and open: 21/21); staff bypass checked by hand |
+| 4 | Owner, steps from Stark | **Domain and production site.** Buy the domain (on Hostinger, so DNS, SSL and email sit in one place). New WordPress site on it, then `docs/STAGING_SETUP.md` Parts A–D with the production differences: no STAGING banner, customer emails on, search engines allowed, `wp eval-file … production`. CI: Actions → Deploy → Run workflow → production publishes `deploy-production`; Hostinger Git → `themes/vee`; loader upload. **Holding page on from the first minute.** Canonical host: apex, `www` → 301 to apex. Replace the `veebeauty.store` placeholder in the docs | `test:wp` with the preview link 21/21; `curl -I` shows the 503 holding page to guests; `http://` and `www` redirect to `https://` apex; SSL valid |
+| 5 | Owner, steps from Stark | **Order email**: a mailbox on the domain (sender, e.g. `orders@`), authenticated SMTP from WordPress (free SMTP plugin, settings in wp-admin), SPF, DKIM and DMARC records. Production keeps every customer email on; staging keeps them off | A test order emails the customer and the admin; a mail-tester score of 9/10 or better; mail lands in a Gmail inbox, not spam |
+| 6 | Owner | **Real catalog** on production, behind the holding page: categories, products (photos, prices, stock, descriptions, Rank Math descriptions), the real delivery fee in the Greater Cairo zone, landing images and promo in Customize, policy texts from step 2 | Preview link: every product page renders, prices match wp-admin, the sitemap lists products and categories; `test:wp` 21/21 |
+| 7 | Owner, with Stark | **Launch and gate.** Before: backup in hPanel; delete test orders; confirm search engines allowed and the sitemap submitted to Google Search Console; staff process for the phone confirmation of COD orders (§9, R3). Switch the holding page off. Repeat the two-browser bag check and the Customer IP check on the real domain. Then **one real order: placed, delivered, cash collected, marked completed** | `test:wp` against production 21/21 without a preview link; the order's status history shows `processing` → `completed`; the customer received both emails |
+
+Decisions to settle before the step that needs them:
+- **Domain name** (aim `.com`) and when to buy it (blocks steps 4–7).
+- **Holding page**: holding only, or with email sign-up (sign-up needs a mailing tool and
+  consent wording); its copy and social links (step 3).
+- **Policy texts**: written by the owner, or drafted by Stark from WooCommerce's privacy
+  template for the owner to approve. Legal text is the owner's call either way (step 2).
+- **Delivery fee** for Greater Cairo (staging uses 80.00 EGP) and whether delivery has a
+  free-shipping threshold (step 6).
+- **Sender address and name** for order emails (step 5).
+
+Carried into Phase 3: R11 machinery (previous build kept, LiteSpeed purge hook) stays
+although no page cache runs; staging keeps tracking `main` and is where every change is
+checked before production's manual deploy.
+
+**Resume here (next session):** Phase 3 step 1 (needs nothing from the owner). Open
+the decisions above only when their step starts; record results in a new
+`### 12.6 Phase 3 progress`.
 
 ---
 
 ## 13. Open items
 
-- **Coming soon page (Phase 3, first item; or earlier if the domain goes public
-  first).** WooCommerce's coming soon page can only be redesigned with a block theme
-  (<https://woocommerce.com/document/configuring-woocommerce-settings/coming-soon-mode/customising-coming-soon-template>),
-  so Vee gets its own React page in the store's design: one switch in wp-admin,
-  logged-in staff see the real store, correct status/robots, cache purge at launch.
-  Prefer reusing WooCommerce's Site visibility switch (staff bypass, private link)
-  with our page, if that proves clean. Owner to decide: holding page only, or
-  email sign-up; social links and copy.
-- **Content pages (Phase 3).** Privacy policy, terms and returns pages are required
-  for launch, but React renders no WordPress page content and the storefront gate
-  answers 404 for other pages. They need a React page that renders the content (boot
-  JSON or `wp/v2/pages`) and an entry in both route lists.
+- **Holding page and policy pages:** planned as Phase 3 steps 3 and 2 (§12.5).
+  WooCommerce's own coming soon page can only be redesigned with a block theme, and
+  Vee Core now pins its switch off, so the holding page has its own switch.
 - **Checkout endpoints (Phase 5).** `/checkout/order-received/{id}` and
   `/checkout/order-pay/{id}` are 404 for now; Paymob's return URL needs them served to
   React.
