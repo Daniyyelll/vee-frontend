@@ -679,13 +679,24 @@ byte-identical. Not verified: LiteSpeed's purge on Hostinger itself (part of the
 gate) and whether LiteSpeed caches pages for requests behind hPanel's password prompt.
 
 **Resume here (next session).**
+0. Part A done (2026-12-06). Measured from outside: PHP 8.3.37; WooCommerce reports a
+   2 GB WP memory limit (R10 met); Hostinger's CDN is in front (`Server: hcdn`; the
+   Store API cart answered `x-hcdn-cache-status: DYNAMIC`, so it isn't cached there);
+   **no LiteSpeed Cache plugin on a new site** (Part D now starts with hPanel's
+   LiteSpeed toggle); the Preview Domain robots.txt blocks only Googlebot while the
+   page says `index, follow`; **password protection was not active** at first check
+   (`/` answered 200 with no auth challenge). Pre-installed plugins: Hostinger AI,
+   Hub, Reach, Tools. Remove AI and Reach (SITE_SETTINGS.md). The staging URL stays
+   out of this public repo.
 1. Owner: review and approve the push of branch `phase-2-step-6-single-deploy` → `main`
    (CI then publishes `deploy-staging`). After it, delete the two superseded branches
    on GitHub: `git push origin --delete deploy-staging-theme deploy-staging-vee-core`.
 2. Owner: work through `docs/STAGING_SETUP.md` (Part A needs no push; Parts B–C need
    `deploy-staging` and the script on `main`), reporting back at each checkpoint.
 3. Then step 7 (the gate): `test:wp` against staging, COD order, two-browser cache check,
-   memory ≥ 256 MB.
+   memory ≥ 256 MB, and **the client IP behind the CDN**: the COD order's "Customer IP"
+   in wp-admin must be the owner's real IP, not a CDN edge. Otherwise every shopper
+   shares one Store API rate-limit bucket (3 checkouts / 60 s for the whole store, §9).
 
 ---
 

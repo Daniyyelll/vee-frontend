@@ -193,8 +193,17 @@ right.
 
 ## Part D — LiteSpeed Cache (wp-admin)
 
-Hostinger installs the **LiteSpeed Cache** plugin with WordPress. If it isn't in
-wp-admin's menu, tell Stark rather than installing anything.
+Hostinger's **LiteSpeed** page cache is a toggle in hPanel, and it was **off** on the
+new site (no LiteSpeed Cache plugin, no `x-litespeed-cache` header).
+
+- [ ] **D0. Turn LiteSpeed on.** hPanel → site dashboard → **WordPress** overview →
+  **LiteSpeed** toggle → on. Then check wp-admin's left menu for **LiteSpeed Cache**.
+  If it isn't there, wp-admin → Plugins → Add New Plugin → search `LiteSpeed Cache`
+  → the one **by LiteSpeed Technologies** → Install → Activate.
+  Leave **Object Cache** off for now (one cache layer at a time), and leave
+  **Advanced → Cache Manager → Automatic cache off**. That is a second page cache
+  that the theme can't clear after a deploy, and nothing tells us whether it skips
+  shoppers' carts.
 
 - [ ] **D1.** wp-admin → **LiteSpeed Cache → Cache** → **Cache** tab:
   - **Enable Cache:** ON

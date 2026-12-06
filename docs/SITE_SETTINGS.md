@@ -79,7 +79,8 @@ Cache** in wp-admin.
 
 | Setting | Value | wp-admin | If wrong |
 |---|---|---|---|
-| Plugin | **LiteSpeed Cache** active, Enable Cache **ON** | Plugins; LiteSpeed Cache → Cache → Cache tab | Every page runs PHP (slow, not unsafe) |
+| Plugin | **LiteSpeed Cache** active, Enable Cache **ON** | hPanel → WordPress overview → **LiteSpeed** toggle (off on a new site); then LiteSpeed Cache → Cache → Cache tab | Every page runs PHP (slow, not unsafe) |
+| hPanel server cache | **Automatic cache OFF** | hPanel → Advanced → Cache Manager | A second page cache the theme cannot purge after a deploy, with unknown cart-cookie handling (R2, R11) |
 | Cache REST API | **OFF** (default is ON) | LiteSpeed Cache → Cache → Cache tab | A cached Store API response can show one shopper's cart to another (R2) |
 | Cache Logged-in Users | **OFF** (default) | LiteSpeed Cache → Cache → Cache tab | Staff pages cached |
 | Do Not Cache URIs | `^/checkout` and `^/order-confirmation`, one per line | LiteSpeed Cache → Cache → Excludes tab | Backup only: WooCommerce and the theme already send no-cache for these |
@@ -87,6 +88,18 @@ Cache** in wp-admin.
 After a deploy nothing is needed: the theme purges the page cache on the first request
 after a new build (ARCHITECTURE.md D9, R11). To purge by hand: wp-admin top bar →
 LiteSpeed icon → Purge All.
+
+**Hostinger CDN** (`Server: hcdn` in responses) sits in front of every Hostinger site.
+It caches static files only; PHP pages and API answers always reach WordPress (response
+header `x-hcdn-cache-status: DYNAMIC`). Hashed bundle files never need a flush. After
+**replacing** an image under the same file name, flush it: hPanel → Performance → CDN →
+Flush cache.
+
+**Hostinger plugins** (installed with the site): keep **Hostinger Tools** (maintenance
+mode, security switches) and **Hostinger Hub** (admin home screen only). Deactivate and
+delete **Hostinger AI** (AI agent and MCP access to wp-admin: attack surface we don't
+use) and **Hostinger Reach** (sends WooCommerce purchase and cart events to Hostinger's
+email marketing). Fewer plugins, fewer surprises (ARCHITECTURE.md §9).
 
 ## Staging only
 
