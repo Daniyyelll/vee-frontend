@@ -270,11 +270,15 @@ for a write.
 
 ---
 
-## 7. Caching rules (LiteSpeed on Hostinger)
+## 7. Caching rules (Hostinger)
+
+**No page cache since 2026-12-06** (step 6): LiteSpeed is off, and what Hostinger's CDN
+keeps is decided by the theme's response headers. Reasons and numbers:
+`docs/SITE_SETTINGS.md` → Caching.
 
 | Path | Cache? |
 |---|---|
-| Guest HTML for `/`, `/collection`, `/products/*` | ✅ page cache |
+| Guest HTML for `/`, `/collection`, `/products/*` | ❌ built per request (no `Cache-Control`, CDN `DYNAMIC`). Was ✅ page cache in the original plan |
 | `/wp-content/themes/vee/dist/*` (hashed assets) | ✅ long-lived, immutable |
 | `/wp-json/wc/store/v1/products*`, `/products/categories` | ❌ not cached: LiteSpeed's "Cache REST API" is off for all of `/wp-json` (decided 2026-12-06) |
 | `/wp-json/wc/store/v1/cart*`, `/checkout*`, `/order/*`, `/batch` | ❌ never |
@@ -285,13 +289,13 @@ for a write.
 Verified on staging in Phase 2 with two browsers (one cart must never appear in the
 other).
 
-LiteSpeed Cache settings (`docs/SITE_SETTINGS.md`): **Cache REST API off.** It is on by
-default, and a cached Store API response could hand one shopper's cart to another (R2);
-turning it off for the whole REST API is simpler than listing every private route and
-remembering to extend the list. The cost is that catalog requests always run PHP; the
-product page needs none on first load (boot JSON), so revisit only if `/products` is
-measured slow. **Do Not Cache URIs** `^/checkout` and `^/order-confirmation` back up the
-no-cache headers WooCommerce and the theme already send. Deploys and cached pages: D9.
+**Hostinger's CDN caches pages whenever the headers allow it**, despite its docs
+(measured on staging: `HIT` with an `Age` for LiteSpeed-cached pages and for WooCommerce
+"coming soon" pages sent with `max-age=60`). Any header that makes a page cacheable is
+therefore a CDN cache rule. If a page cache is ever turned on: LiteSpeed's **Cache REST
+API off** (default on; a cached Store API answer could hand one shopper's cart to
+another, R2), **Do Not Cache URIs** `^/checkout`, `^/order-confirmation`, and measure the
+CDN's hold time first (R11). Deploys and cached pages: D9.
 
 ---
 
@@ -645,8 +649,9 @@ there (D9, D11). Also in this step:
   manifest names, so old builds never pile up; an unchanged build keeps the previous
   tree exactly, so it does not redeploy), and `inc/cache.php` fires LiteSpeed's
   `litespeed_purge_all` on the first request that runs PHP after a new build.
-- **LiteSpeed:** Cache REST API off; Do Not Cache URIs `^/checkout`,
-  `^/order-confirmation` (§7).
+- **No page cache** (decided with the owner after Part C; §7, SITE_SETTINGS.md →
+  Caching). LiteSpeed off and its plugin deleted; the R11 machinery stays (it costs
+  nothing, and covers open tabs and any cache turned on later).
 - **Site settings as a script:** `wordpress/setup/site-settings.php`
   (`wp eval-file … staging|production`) applies every database setting in
   `docs/SITE_SETTINGS.md`, idempotently (`set`/`ok` per line); `staging` also turns
@@ -702,6 +707,19 @@ gate).
    script's CLI printed `WP_MEMORY_LIMIT: 40M` (core's default; WordPress only
    raises PHP's limit) while WooCommerce → Status reports 2 GB for web requests, so
    R10 holds; the check line now says where to read the real value.
+   Part D (2026-12-06): the hPanel LiteSpeed toggle was found already **on**
+   (`x-litespeed-cache: hit`) and Hostinger's CDN was holding those pages (`HIT`,
+   `Age: 220`): the CDN caches pages, despite Hostinger's docs. Measured cost/benefit
+   (0.1 s on the first page of a visit) → LiteSpeed off, plugin deleted. After that,
+   store pages still came back `Cache-Control: max-age=60` and CDN `HIT`: WooCommerce's
+   **"Coming soon" had turned itself back on** (only `ComingSoonRequestHandler` sends
+   that header, for store pages in "store pages only" mode); `test:wp` against staging
+   dropped to 15/21, the same six failures as a local reproduction. Cause not found
+   (it was `no` after Part C and 21/21; the LiteSpeed toggle and Hostinger Hub touched
+   the site in between). Fix: **Vee Core pins `woocommerce_coming_soon` to `no`**
+   (`pre_option_` filter): locally with the database set to `yes`, WordPress reads
+   `no`, no header, 21/21. Side effect: `wp option update woocommerce_coming_soon`
+   does nothing while Vee Core loads; the script's line then always says `ok`.
 1. Done: push of branch `phase-2-step-6-single-deploy` → `main`
    (CI then publishes `deploy-staging`). After it, delete the two superseded branches
    on GitHub: `git push origin --delete deploy-staging-theme deploy-staging-vee-core`.

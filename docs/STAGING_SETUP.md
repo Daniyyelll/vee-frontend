@@ -203,48 +203,25 @@ right.
 
 ---
 
-## Part D — LiteSpeed Cache (wp-admin)
+## Part D — No page cache (hPanel and wp-admin)
 
-Hostinger's **LiteSpeed** page cache is a toggle in hPanel, and it was **off** on the
-new site (no LiteSpeed Cache plugin, no `x-litespeed-cache` header).
+We run **no** page cache (docs/SITE_SETTINGS.md → Caching): it saved about 0.1 s on the
+first page of a visit and adds a place for stale or private pages to be served.
 
-- [ ] **D0. Turn LiteSpeed on.** hPanel → site dashboard → **WordPress** overview →
-  **LiteSpeed** toggle → on. Then check wp-admin's left menu for **LiteSpeed Cache**.
-  If it isn't there, wp-admin → Plugins → Add New Plugin → search `LiteSpeed Cache`
-  → the one **by LiteSpeed Technologies** → Install → Activate.
-  Leave **Object Cache** off for now (one cache layer at a time), and leave
-  **Advanced → Cache Manager → Automatic cache off**. That is a second page cache
-  that the theme can't clear after a deploy, and nothing tells us whether it skips
-  shoppers' carts.
+- [ ] **D1.** hPanel → site dashboard → **WordPress** overview → **LiteSpeed** toggle
+  **off**. Leave **Object Cache** off, and **Advanced → Cache Manager → Automatic
+  cache** off.
+- [ ] **D2.** wp-admin → **Plugins**: if **LiteSpeed Cache** is listed, **Deactivate**,
+  then **Delete**. Also **Delete** the deactivated **Hostinger AI** and **Hostinger
+  Reach** (deactivated code still sits on the server).
+- [ ] **D3.** hPanel → **WordPress** overview → **Flush Cache** (it also clears the CDN's
+  copies of pages).
 
-- [ ] **D1.** wp-admin → **LiteSpeed Cache → Cache** → **Cache** tab:
-  - **Enable Cache:** ON
-  - **Cache Logged-in Users:** OFF
-  - **Cache REST API:** **OFF** (it is ON by default)
-
-  → **Save Changes**.
-  **Why REST off:** a cached `/wp-json/wc/store/v1/cart` response could show one
-  shopper's bag to another. Turning it off for the whole API leaves no route to
-  forget.
-
-- [ ] **D2.** Same page → **Excludes** tab → **Do Not Cache URIs**, one per line:
-  ```
-  ^/checkout
-  ^/order-confirmation
-  ```
-  → **Save Changes**. (WooCommerce and the theme already mark these pages no-cache;
-  this is a backup.)
-
-- [ ] **D3.** Top bar → LiteSpeed icon → **Purge All**.
-
-After a deploy you don't need to purge anything. The theme purges the page cache by
-itself on the first request after a new build, and each deploy keeps the previous
-build's files so pages cached in between still work.
-
-**Undo for D1–D2:** set the values back and save.
+**You should see** (Stark checks from outside): store pages answer
+`x-hcdn-cache-status: DYNAMIC` with no `x-litespeed-cache` header, and `test:wp` passes.
 
 ### Checkpoint D — send Stark
 
-"D done". Next is step 7, the Phase 2 gate, together: `test:wp` against staging (you
-against the staging address), one COD order, the two-browser cart check, and
-the memory limit.
+"D done". Next is step 7, the Phase 2 gate, together: `test:wp` against staging, one
+COD order (its Customer IP shows what WordPress sees behind the CDN), the two-browser
+cart check, and the memory limit.

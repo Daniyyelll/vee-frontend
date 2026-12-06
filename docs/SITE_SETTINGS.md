@@ -28,7 +28,7 @@ use the wp-admin path (or hPanel's WP-CLI over SSH).
 |---|---|---|---|---|---|
 | Theme | **Vee Shell** active | Appearance → Themes | `wp theme activate vee` | No storefront at all | serves the React shell |
 | Theme build | `dist/` deployed with the theme | (deploy, §12.3 step 5) | `npm run build:theme` (local) | Every page answers 503 "being updated" | serves the React shell |
-| Site visibility | **Live** | WooCommerce → Settings → Site visibility | `wp option update woocommerce_coming_soon no` | Guests get WooCommerce's "coming soon" page instead of the store | every shell check (message names this setting) |
+| Site visibility | **Live** (also pinned by Vee Core, so it cannot be switched back) | WooCommerce → Settings → Site visibility | `wp option update woocommerce_coming_soon no` | Guests get WooCommerce's "coming soon" page instead of the store | every shell check (message names this setting) |
 | Permalinks | Custom structure **`/%postname%`** (no trailing slash) | Settings → Permalinks | `wp rewrite structure '/%postname%'` then `wp rewrite flush` | Every product link React renders answers 301 first | serves product pages at the URL React links to |
 | Product base | **`/products`** | Settings → Permalinks → Product permalinks → Custom base | (wp-admin) | Product URLs don't match `/products/{slug}` | serves product pages at the URL React links to |
 | Product category base | **`collection`** → `/collection/{slug}` | Settings → Permalinks → Product permalinks → Product category base | `wp option patch update woocommerce_permalinks category_base collection` then `wp rewrite flush` | Category links from React are 404s | serves categories at /collection/{slug} |
@@ -71,28 +71,38 @@ if the change does not show.
 `wp eval 'var_dump(WC()->countries->get_country_locale()["EG"]["postcode"]["required"]);'`
 prints `bool(false)`.
 
-## LiteSpeed Cache (ARCHITECTURE.md §7)
+## Caching (ARCHITECTURE.md §7)
 
-Hostinger installs the LiteSpeed Cache plugin with WordPress. Its menu is **LiteSpeed
-Cache** in wp-admin.
+**No page-cache plugin** (decided 2026-12-06). On staging a cached page arrived about
+0.1 s sooner than one WordPress built (0.27–0.29 s vs 0.35–0.45 s first byte from Egypt;
+PHP itself took 0.07–0.17 s), and only the first page of a visit benefits: the catalog,
+cart and checkout are API calls that always run PHP. Each cache layer is another place
+for a stale page (R11) or someone else's cart (R2) to be served, so we run none.
 
-| Setting | Value | wp-admin | If wrong |
+| Setting | Value | Where | If wrong |
 |---|---|---|---|
-| Plugin | **LiteSpeed Cache** active, Enable Cache **ON** | hPanel → WordPress overview → **LiteSpeed** toggle (off on a new site); then LiteSpeed Cache → Cache → Cache tab | Every page runs PHP (slow, not unsafe) |
-| hPanel server cache | **Automatic cache OFF** | hPanel → Advanced → Cache Manager | A second page cache the theme cannot purge after a deploy, with unknown cart-cookie handling (R2, R11) |
-| Cache REST API | **OFF** (default is ON) | LiteSpeed Cache → Cache → Cache tab | A cached Store API response can show one shopper's cart to another (R2) |
-| Cache Logged-in Users | **OFF** (default) | LiteSpeed Cache → Cache → Cache tab | Staff pages cached |
-| Do Not Cache URIs | `^/checkout` and `^/order-confirmation`, one per line | LiteSpeed Cache → Cache → Excludes tab | Backup only: WooCommerce and the theme already send no-cache for these |
-
-After a deploy nothing is needed: the theme purges the page cache on the first request
-after a new build (ARCHITECTURE.md D9, R11). To purge by hand: wp-admin top bar →
-LiteSpeed icon → Purge All.
+| LiteSpeed | **Off**, plugin **deleted** | hPanel → WordPress overview → **LiteSpeed** toggle; wp-admin → Plugins | A page cache whose copies Hostinger's CDN then holds too (measured `Age: 220` on a page while LiteSpeed was on) |
+| hPanel server cache | **Automatic cache OFF** | hPanel → Advanced → Cache Manager | Same: a cache the theme cannot purge after a deploy |
+| Coming soon | Pinned **off** by Vee Core (`pre_option_woocommerce_coming_soon`); wp-admin cannot switch it on | (code) | WooCommerce marks store pages `max-age=60`, so the CDN caches them; `test:wp` fails 6 checks |
 
 **Hostinger CDN** (`Server: hcdn` in responses) sits in front of every Hostinger site.
-It caches static files only; PHP pages and API answers always reach WordPress (response
-header `x-hcdn-cache-status: DYNAMIC`). Hashed bundle files never need a flush. After
-**replacing** an image under the same file name, flush it: hPanel → Performance → CDN →
-Flush cache.
+Hostinger's docs say it never caches PHP pages. **Measured: it does**, whenever the
+response allows it: pages LiteSpeed had marked cacheable, and WooCommerce's `max-age=60`
+"coming soon" pages, came back `x-hcdn-cache-status: HIT` with an `Age`. Pages the theme
+serves send no `Cache-Control` and come back `DYNAMIC`; order pages, checkout, the cart
+and every Store API answer send `no-store`. So the theme's headers decide what the CDN
+keeps; never add a cacheable header to a page without checking §7. Hashed bundle files
+are cached long and never need a flush. After **replacing** an image under the same file
+name, or after anything that made pages cacheable, flush: hPanel → WordPress overview →
+**Flush Cache** (or Performance → CDN → Flush cache).
+
+**If traffic ever needs a page cache** (slow pages under load, resource-limit warnings
+in hPanel): LiteSpeed toggle on, then in LiteSpeed Cache → Cache: Enable Cache ON,
+Cache Logged-in Users OFF, **Cache REST API OFF** (default ON: a cached cart answer can
+reach another shopper), Excludes → Do Not Cache URIs `^/checkout` and
+`^/order-confirmation`. The theme already purges LiteSpeed on the first request after a
+new build. First measure how long the CDN keeps LiteSpeed-cached pages, since that bounds
+how stale a page can be after a deploy (R11).
 
 **Hostinger plugins** (installed with the site): keep **Hostinger Tools** (maintenance
 mode, security switches) and **Hostinger Hub** (admin home screen only). Deactivate and
