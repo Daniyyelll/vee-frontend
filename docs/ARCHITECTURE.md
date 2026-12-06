@@ -690,7 +690,13 @@ gate).
    page says `index, follow` until Part C. No site password (see above). Pre-installed plugins: Hostinger AI,
    Hub, Reach, Tools. Remove AI and Reach (SITE_SETTINGS.md). The staging URL stays
    out of this public repo.
-1. Owner: review and approve the push of branch `phase-2-step-6-single-deploy` → `main`
+   Part B done (2026-12-06): merge pushed (`b0a66b2`), CI green, `deploy-staging`
+   (`f1a50d9`) deployed by Hostinger into `themes/vee`, old deploy branches deleted,
+   Vee Shell active. From outside: theme files, `vee-core/vee-core.php` and the
+   loader answer 200 (a missing file answers 404), the home page is the shell with
+   its hashed bundle (200, CDN MISS on first fetch). Storefront routes 404 and the
+   page is still `index, follow` until Part C.
+1. Done: push of branch `phase-2-step-6-single-deploy` → `main`
    (CI then publishes `deploy-staging`). After it, delete the two superseded branches
    on GitHub: `git push origin --delete deploy-staging-theme deploy-staging-vee-core`.
 2. Owner: work through `docs/STAGING_SETUP.md` (Part A needs no push; Parts B–C need
