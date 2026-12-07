@@ -10,6 +10,7 @@ export type Boot = {
   landing?: unknown;
   promo?: unknown;
   page?: unknown;
+  holding?: unknown;
 };
 
 let boot: Boot | null = null;
@@ -114,4 +115,47 @@ export function bootContentPage(slug: string): ContentPageData | null {
       ? page.modified
       : null;
   return { title: page.title, html: page.html, modified };
+}
+
+/** The "Opening soon" page, set in wp-admin (Appearance → Customize). */
+export type HoldingData = {
+  headline: string;
+  text: string;
+  /** The exact wording the server records with each sign-up. */
+  consent: string;
+  /** Social profiles; https only. */
+  links: { label: string; url: string }[];
+};
+
+/**
+ * Present only while the holding page is on and this visitor is a guest: the
+ * server then embeds nothing else, and the page renders only the holding page.
+ */
+export function bootHolding(): HoldingData | null {
+  const holding = readBoot().holding as Record<string, unknown> | null;
+  if (
+    !holding ||
+    typeof holding !== "object" ||
+    typeof holding.headline !== "string" ||
+    typeof holding.text !== "string" ||
+    typeof holding.consent !== "string" ||
+    !holding.consent.trim()
+  ) {
+    return null;
+  }
+  const links = Array.isArray(holding.links)
+    ? holding.links.filter(
+        (link): link is { label: string; url: string } =>
+          !!link &&
+          typeof link.label === "string" &&
+          typeof link.url === "string" &&
+          /^https:\/\//i.test(link.url),
+      )
+    : [];
+  return {
+    headline: holding.headline,
+    text: holding.text,
+    consent: holding.consent,
+    links,
+  };
 }

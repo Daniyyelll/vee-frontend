@@ -237,6 +237,17 @@ if ( ! is_array( $vee_drafts ) ) {
 	vee_report( 'WooCommerce draft "Refund and Returns Policy" in the bin (Vee uses /returns)', $vee_changed );
 }
 
+// "Opening soon" (ARCHITECTURE.md §12.5 step 3): production starts closed, from its
+// first minute. Only when the switch was never set, so running this again after
+// launch never closes the store; after that only Customize changes it.
+if ( 'production' === $vee_target ) {
+	$vee_changed = false === get_option( 'vee_holding_page' );
+	if ( $vee_changed ) {
+		update_option( 'vee_holding_page', '1' );
+	}
+	vee_report( 'Holding page ' . ( vee_holding_on() ? 'ON' : 'off' ) . ( $vee_changed ? ' (first run: production starts closed)' : ' (as set in Customize)' ), $vee_changed );
+}
+
 // WordPress's sample content: dead URLs otherwise.
 foreach ( array( 'hello-world' => 'post', 'sample-page' => 'page' ) as $vee_slug => $vee_type ) {
 	$vee_sample = get_page_by_path( $vee_slug, OBJECT, $vee_type );
@@ -380,6 +391,9 @@ WP_CLI::log( '' );
 WP_CLI::log( 'Checks:' );
 WP_CLI::log( '  Vee Core loaded (EG postcode optional): ' . ( false === $vee_locale ? 'yes' : 'NO - upload the loader / deploy the theme' ) );
 WP_CLI::log( '  Active theme: ' . get_stylesheet() );
+if ( function_exists( 'vee_holding_on' ) ) {
+	WP_CLI::log( '  Holding page: ' . ( vee_holding_on() ? 'ON. Preview link: ' . add_query_arg( 'vee-preview', vee_preview_key(), home_url( '/' ) ) : 'off (store open)' ) );
+}
 // WordPress only raises PHP's memory limit to WP_MEMORY_LIMIT, never lowers it, and the
 // CLI runs with its own php.ini. The limit web requests get is in WooCommerce → Status.
 WP_CLI::log( '  WP_MEMORY_LIMIT: ' . WP_MEMORY_LIMIT . ' (a floor; web requests: WooCommerce → Status → WP memory limit, needs ≥ 256 MB)' );

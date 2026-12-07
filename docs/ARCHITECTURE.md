@@ -118,7 +118,7 @@ WooCommerce 4.1.17.
 | Zone | Purpose | Browser may call? |
 |---|---|---|
 | `/wp-json/wc/store/v1/*` (Store API) | Catalog, cart, coupons, shipping rates, checkout, order receipt | ✅ public by design |
-| `/wp-json/vee/v1/*` (`vee-core`) | Accounts, my orders, review writes (Phase 4). Landing images and the promo need no route: boot JSON (§12.4) | ✅ cookie + nonce |
+| `/wp-json/vee/v1/*` (`vee-core`) | Launch list sign-up while the holding page is on (Phase 3, guest, no nonce: §12.6 step 3); accounts, my orders, review writes (Phase 4). Landing images, the promo, policy pages and the holding page need no route: boot JSON (§12.4, §12.6) | ✅ cookie + nonce (Phase 4) |
 | `/wp-json/wc/v3/*` (admin REST) | — | ❌ never; no consumer keys anywhere in the bundle |
 
 ### D4 — Authentication: WordPress HttpOnly cookies (Phase 4)
@@ -249,7 +249,9 @@ Planned `vee/v1` routes (Phase 4): `session` (GET/POST/DELETE),
 `account` (GET/PATCH), `account/password` (PATCH), `account/orders` (GET),
 `password/forgot` (POST), `password/reset` (POST), `reviews` (POST/PATCH/DELETE) in
 Phase 4. Each route has an explicit `permission_callback`; none uses `__return_true`
-for a write.
+for a write. Phase 3 added `launch-signups` (POST, guest by nature): its permission
+callback opens it only while the holding page is on (410 after launch), and the
+callback adds a honeypot, validation and 5 sign-ups per client per 10 minutes.
 
 ---
 
@@ -335,6 +337,10 @@ vee-frontend/
   instead would let one bot rotate fake IPs.
 - Fake COD orders: Egyptian mobile validation in the form, rate limits, and a phone
   confirmation before dispatch.
+- Before launch (holding page on), Vee Core refuses Store API checkout, checkout inside
+  `/batch` and WooCommerce's classic checkout to everyone but staff and preview-link
+  holders. The preview cookie is HttpOnly, `SameSite=Lax`, compared with
+  `hash_equals`, and set only after a redirect that strips the key from the URL.
 - wp-admin: unique admin username, strong password, 2FA plugin, minimal plugin count,
   automatic minor updates, staging before major updates.
 - Every `vee/v1` write route checks a capability or ownership in `permission_callback`
@@ -846,15 +852,67 @@ Legal points found while drafting (not legal advice; for the owner and a lawyer)
   direct-marketing email; its 2025 executive regulations are reported to require a
   PDPC licence for it. This shapes step 3's sign-up.
 
-**Resume here (next session):** Phase 3 step 3 (holding page with email sign-up).
+**Step 3 (2026-12-07): "Opening soon" holding page with a launch list.** Owner's
+brief: a teaser with a hook and an email sign-up; copy and social links placeholders.
+- **Switch:** option `vee_holding_page`, set in Customize → **Vee opening soon** (with
+  headline, text, Instagram/TikTok). An option, not a theme mod, because Vee Core
+  reads it whichever theme is active. Production's first script run turns it on;
+  re-runs never do (tested: fresh → on, re-run → unchanged, opened → stays open).
+- **Guests, every storefront URL:** `503`, `Retry-After: 3600`, `X-Robots-Tag:
+  noindex`, `no-store`, title “Vee — Opening soon”, one robots `noindex` tag, no
+  Rank Math head (no Open Graph, schema or canonical), and boot JSON with **only**
+  `holding`, so nothing about the store is in the page source. React renders only
+  `HoldingPage` (no session restore, no catalog request). Policy pages stay readable
+  (the consent links the privacy policy). Found on the way: Rank Math takes over
+  WordPress's `<title>` and robots tags, so removing its head removed both; the theme
+  puts WordPress's title tag back and prints its own robots tag.
+- **Who sees the store:** staff (`manage_woocommerce`; `?vee-holding` shows them the
+  guest view) and the **preview link** `/?vee-preview=<key>` (32-character key, HttpOnly
+  30-day cookie, redirect strips the key from the URL; a wrong key does nothing).
+- **No orders while closed:** Vee Core refuses Store API `/checkout`, checkout inside
+  `/batch` (`503 vee_store_closed`) and the classic `wc-ajax` checkout, except for staff
+  and preview holders. Verified: guest → 503; preview cookie → WooCommerce's own
+  validation (so test orders work, which step 5 needs).
+- **Launch list** (`vee-core/launch-list.php`): table `wp_vee_launch_signups` (unique
+  email, exact consent wording, UTC time; **no IP**), created with `CREATE TABLE IF NOT
+  EXISTS` (the first version used `dbDelta`; 8 simultaneous first requests made it log
+  “already exists”; now none). Route `POST vee/v1/launch-signups`: 410 once open;
+  hidden honeypot field answered with a fake success; reserved domains (`example.com`,
+  `.test`…) refused; consent must be `true`; 5 valid sign-ups per client per 10 min
+  (6th → 429, checked); same answer for new and known addresses; mixed case stored once.
+  The consent wording comes from the server via the boot JSON, behind an **unticked
+  required checkbox**, so what was shown is what is recorded. wp-admin: **WooCommerce
+  → Launch sign-ups** (count, latest 500, CSV with formula-injection guard, delete one)
+  and Tools → Export/Erase Personal Data (both checked).
+- **Decided by Stark, open to the owner:** sign-ups live in WordPress (no mailing
+  tool or plugin; export when sending) and consent is an explicit checkbox (the
+  cautious reading of PDPL Art. 17).
+- **Tests:** `src/holding` 8 unit tests (`npm test` 277); `wordpress/tests/holding.test.mjs`
+  picks the half that applies: closed, **32/32 + 2 skipped** (with `VEE_PREVIEW_KEY`,
+  which `shell.test.mjs` now sends as the preview cookie); open, **26/26 + 8 skipped**.
+  Checked in a browser at 1280 and 390 px, including a real sign-up and the
+  missing-consent message; PHP debug log empty. The local site is left open.
+- Slip during testing, repaired: the setup script's `staging` mode was run once on the
+  local site (indexing off, STAGING banner, customer emails off); re-ran `production`,
+  removed the banner, returned the emails to WooCommerce's defaults.
+
+**Resume here (next session):** Phase 3 step 4 (domain and production site; needs the
+domain decision). Before it: owner reviews steps 1–3, then merge
+`phase-3-launch-code` into `main` and push (staging deploys it; run `test:wp` against
+staging).
 
 ---
 
 ## 13. Open items
 
-- **Holding page and policy pages:** planned as Phase 3 steps 3 and 2 (§12.5).
-  WooCommerce's own coming soon page can only be redesigned with a block theme, and
-  Vee Core now pins its switch off, so the holding page has its own switch.
+- **Policy texts before launch (owner):** replace every `[PLACEHOLDER]` (return window,
+  contact email, legal name, refund method…); `test:wp` against production fails
+  until then. Ask a lawyer whether Arabic versions are required and whether the
+  launch email needs a PDPC direct-marketing licence (§12.6 step 2).
+- **Launch email:** export the list (WooCommerce → Launch sign-ups), send it from a
+  tool with an unsubscribe link, from the step 5 mailbox. A confirmation email at
+  sign-up (double opt-in) would prove each address is its owner's; possible once SMTP
+  works (step 5), not built.
 - **Checkout endpoints (Phase 5).** `/checkout/order-received/{id}` and
   `/checkout/order-pay/{id}` are 404 for now; Paymob's return URL needs them served to
   React.

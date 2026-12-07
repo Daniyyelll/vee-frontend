@@ -2,6 +2,8 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import PromoBar from "./components/PromoBar";
+import HoldingPage from "./holding/HoldingPage";
+import { bootHolding } from "./boot";
 import { SessionProvider } from "./auth/Session";
 import { useSession } from "./auth/Session";
 import { pageTitle } from "./routes";
@@ -37,10 +39,18 @@ function Root() {
   );
 }
 
+// While the holding page is on, guests get it on every URL and nothing else runs:
+// no session restore, no catalog request (theme inc/holding.php).
+const holding = bootHolding();
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <SessionProvider>
-      <Root />
-    </SessionProvider>
+    {holding ? (
+      <HoldingPage holding={holding} />
+    ) : (
+      <SessionProvider>
+        <Root />
+      </SessionProvider>
+    )}
   </StrictMode>,
 );

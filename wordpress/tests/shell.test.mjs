@@ -4,6 +4,11 @@
 //
 //   npm run test:wp
 //   VEE_WP_URL=https://staging.example npm run test:wp
+//
+// While the holding page is on, guests see only "Opening soon", so these checks
+// need the preview key (Appearance → Customize → Vee opening soon):
+//   VEE_PREVIEW_KEY=… npm run test:wp
+// wordpress/tests/holding.test.mjs checks the holding page itself.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -13,8 +18,13 @@ const site = (process.env.VEE_WP_URL || "http://localhost:8097").replace(
 );
 const themeBase = "/wp-content/themes/vee/dist/";
 
+const previewKey = process.env.VEE_PREVIEW_KEY || "";
+
 function get(path) {
-  return fetch(site + path, { redirect: "manual" });
+  return fetch(site + path, {
+    redirect: "manual",
+    headers: previewKey ? { Cookie: `vee_preview=${previewKey}` } : {},
+  });
 }
 
 async function page(path) {
