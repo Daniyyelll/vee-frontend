@@ -1,6 +1,6 @@
 import { bootLanding } from "../boot";
 import { publicAsset } from "../publicAsset";
-import { imageUrl, request } from "./client";
+import { imageUrl } from "./client";
 
 export type LandingSlot = "hero" | "ritual";
 export type LandingImage = {
@@ -42,18 +42,6 @@ export function landingImageUrl(value: string): string | null {
   if (value.startsWith(publicAsset("images/"))) return value;
   return imageUrl(value);
 }
-
-export const landingApi = {
-  list: (signal?: AbortSignal) =>
-    request<LandingImage[]>("/landing-images", { signal }),
-  publish: (token: string, slot: LandingSlot, data: FormData) =>
-    request<LandingImage>(`/landing-images/${slot}`, {
-      method: "PATCH",
-      token,
-      body: data,
-      timeoutMs: 60000,
-    }),
-};
 
 function percent(value: unknown, fallback: number): number {
   return typeof value === "number" && value >= 0 && value <= 100

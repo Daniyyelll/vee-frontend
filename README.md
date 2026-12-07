@@ -24,7 +24,7 @@ For a separately hosted API, set its full URL including `/api` at build time.
 Configure backend `FRONTEND_URL` to the storefront origin. Vite's proxy is for
 development only; production needs that API URL or a reverse proxy for both
 paths, and SPA fallback for `/collection`, `/checkout`,
-`/order-confirmation`, `/reset-password`, and `/admin`. The root `vercel.json`
+`/order-confirmation`, and `/reset-password`. The root `vercel.json`
 provides this fallback for the storefront routes on Vercel, including
 `/profile` and `/products/:slug`. Add a rewrite there when adding a new
 client-side route.
@@ -54,11 +54,9 @@ The flag also works with `uv --no-cache sync` and
   optional profile phone, password changes, and email reset-code flows.
 - Public paginated reviews; signed-in customers can create reviews, edit their
   own, and confirm removal. FastAPI enforces ownership and delivered purchases.
-- Admin workspace at `/admin`: overview and date-filtered sales statistics,
-  order fulfillment and cash collection/refunds, product and category creation
-  and editing, coupon issuance, and customer report moderation with review
-  inspection/removal. The API remains
-  responsible for role checks and valid order/payment transitions.
+- Store administration (orders, cash collection, products, categories,
+  coupons, reports) is done in wp-admin (ARCHITECTURE.md D8). The React admin
+  workspace was removed in Phase 3; `/admin` redirects to wp-admin.
 
 Access tokens remain in memory. The backend stores a revocable 14-day refresh
 session in an HttpOnly cookie, so a reload restores the signed-in account.
@@ -80,14 +78,8 @@ for 30 days; closing the tab removes the local reference. The newsletter is a
 static coming-soon preview with no email form. Hero/ritual images remain labeled concepts;
 catalog imagery and copy come from the backend.
 Products support up to ten ordered photos. The product page shows the complete
-photo with thumbnails, previous/next controls, and mobile swiping. Admins can
-upload multiple photos when creating a product, add photos to existing products,
-choose a cover, and remove photos while keeping at least one. PNG, JPEG, and
-WebP uploads can total up to 5 MB per batch. The cover is used in the collection
-and bag. Deploy backend migration `d17f4b8e2a90` before using these controls.
-The admin API currently has no coupon edit/deactivate endpoint.
-Report review inspection uses the admin-only `GET /api/reviews/{review_id}`
-endpoint in the backend.
+photo with thumbnails, previous/next controls, and mobile swiping. Product photos
+are managed in wp-admin.
 
 ## Architecture
 
@@ -100,9 +92,6 @@ and responsive states. Generated concept assets and provenance remain under
 `public/images/` and `.impeccable/`.
 `src/collection/` is the category directory, and `src/checkout/receipt.ts`
 stores the confirmation reference without customer contact data.
-`src/admin/` contains the admin workspace; `src/api/admin.ts` holds its API
-contracts. Navigation between storefront and admin keeps the in-memory access
-token in the current tab; a full reload restores it through the refresh cookie.
 
 ## Validation
 

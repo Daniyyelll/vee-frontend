@@ -265,10 +265,4 @@ The hero image settles once over 1.4s with `cubic-bezier(0.16, 1, 0.3, 1)`, movi
 
 ## Admin Workspace
 
-The `/admin` route extends the same Vee palette and typography into an Operate surface. A warm ivory left rail anchors navigation; paper is the content ground, and fine mineral seams define tables, editors, and report panels. The Pacifico Vee signature keeps the brand present while DM Sans carries headings, labels, data, controls, and status text. Square geometry and restrained cocoa actions remain consistent with the storefront.
-
-The overview gives live sales, order, refund, and stock context. Statistics expose date and currency filters; orders and reports use compact tables on desktop and tappable rows on mobile. Editors sit inline above their lists. Order and report details use a right drawer with keyboard focus contained inside it. The mobile rail is hidden from keyboard navigation until opened, then focuses its close control and supports Escape. Status tones stay within the established warm mineral palette; backend product images are shown as supplied.
-
-The admin workspace uses the existing session and API response vocabulary. It communicates loading, error, empty, disabled, and success states. Destructive review, product, category, cancellation, and refund actions require explicit confirmation or a reason where the backend calls for one. Backend authorization and workflow validation remain authoritative.
-
-The Landing images editor manages only Hero and Ritual. Each slot previews wide and narrow crops, accepts one replacement image, required alternative text, an optional caption, and a focal point. Save publishes immediately. The controls use the same square fields, cocoa action, and paper surface as catalog editors; the storefront keeps bundled art as a fallback.
+Removed in Phase 3: staff work in wp-admin (docs/ARCHITECTURE.md D8), which keeps WordPress's own admin design. The storefront has no admin surface.

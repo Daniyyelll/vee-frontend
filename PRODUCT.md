@@ -31,7 +31,7 @@ Vee is positioned as a luxury cosmetics brand. Specific differentiators and supp
 - The `/collection` page leads with live categories and product counts, then shows products in the selected category. The category URL is shareable and supports browser Back/Forward navigation.
 - Checkout returns a short-lived receipt capability. The confirmation page stores only the order number and receipt token in tab storage and can recover limited order details after refresh for 30 days. Closing the tab removes that local reference.
 - Sessions use in-memory bearer access tokens and a revocable HttpOnly refresh cookie. Reload restores a signed-in account while the refresh session is valid. Reviews require delivered purchases and backend ownership authorization.
-- Administrators use a protected `/admin` workspace for orders and cash payment operations, product and category management, coupons, customer report moderation, and sales statistics. The backend enforces the role; the frontend keeps the access token only in memory and restores it after reload through the refresh cookie.
+- Staff manage orders and cash collection, products and categories, coupons, and reports in wp-admin (WooCommerce). The storefront has no admin surface; the React `/admin` workspace was removed in Phase 3 (docs/ARCHITECTURE.md D8).
 
 ## Brand Commitments
 

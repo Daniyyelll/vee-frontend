@@ -234,6 +234,21 @@ describe("shell theme", () => {
     );
   });
 
+  it("has no storefront admin: /admin goes to wp-admin, old links 404", async () => {
+    // The React admin was removed in Phase 3 (ARCHITECTURE.md D8). WordPress
+    // core sends /admin to wp-admin (wp_redirect_admin_locations), which is
+    // where staff now work; the old workspace's deep links are plain 404s.
+    const response = await get("/admin");
+    assert.equal(response.status, 302);
+    assert.equal(
+      sameSitePath(response.headers.get("location") ?? ""),
+      "/wp-admin/",
+    );
+    const { response: old, html } = await page("/admin/orders");
+    assert.equal(old.status, 404);
+    assertShell(html, "/admin/orders");
+  });
+
   it("leaves robots.txt and the sitemap alone", async () => {
     const robots = await get("/robots.txt");
     assert.equal(robots.status, 200);

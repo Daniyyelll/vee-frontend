@@ -354,11 +354,6 @@ function App() {
               Your profile
             </a>
           )}
-          {session.user?.role === "admin" && (
-            <a href="/admin" onClick={(event) => navigateTo(event, "/admin")}>
-              Admin
-            </a>
-          )}
         </nav>
         <button
           className="icon-button mobile-menu"
@@ -509,11 +504,6 @@ function App() {
         {session.user && (
           <a href="/profile" onClick={(event) => navigateTo(event, "/profile")}>
             Your profile <ArrowRight />
-          </a>
-        )}
-        {session.user?.role === "admin" && (
-          <a href="/admin" onClick={(event) => navigateTo(event, "/admin")}>
-            Admin workspace <ArrowRight />
           </a>
         )}
       </MobileNavigation>

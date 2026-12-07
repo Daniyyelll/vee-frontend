@@ -767,9 +767,42 @@ Carried into Phase 3: R11 machinery (previous build kept, LiteSpeed purge hook) 
 although no page cache runs; staging keeps tracking `main` and is where every change is
 checked before production's manual deploy.
 
-**Resume here (next session):** Phase 3 step 1 (needs nothing from the owner). Open
-the decisions above only when their step starts; record results in a new
-`### 12.6 Phase 3 progress`.
+### 12.6 Phase 3 progress
+
+Branch `phase-3-launch-code` (local; steps 1–3, merged into `main` when the owner
+approves the push).
+
+Decided with the owner (2026-12-07), for steps 2 and 3:
+- **Policy texts:** Stark drafts them; the owner edits and approves them in wp-admin
+  (ordinary pages). Facts given: returns **only for unopened items** (hygiene),
+  **the customer pays return delivery**, delivery in **2 business days**, business
+  name **Vee**. Not yet known, left as `[placeholders]`: the return window and the
+  customer contact email.
+- **Four pages:** `/privacy-policy`, `/terms`, `/delivery`, `/returns`.
+- **Holding page:** a teaser with a hook **and an email sign-up** to be told when Vee
+  opens. Copy and social links stay placeholders, editable later.
+
+**Step 1 (2026-12-07): `src/admin` removed.** Deleted `src/admin/` (7 files),
+`src/api/admin.ts` and its test, the `/admin` branch and admin title in
+`src/main.tsx`, the two “Admin” links in `App.tsx` (shown to a signed-in admin), and
+`landingApi` (`list` was already replaced by boot JSON, `publish` by Customize).
+New test: a signed-in admin sees no `/admin` link; the landing test now asserts that
+no `fetch` happens at all. `npm test` 249 (259 − 11 admin tests + 1), `tsc` clean;
+`npm run test:wp` 22/22 (one new test, below). Built bundle: no `AdminApp`,
+`/admin`, “Store workspace” or `landing-images` string.
+- **`/admin` redirects to wp-admin instead of the planned 404.** WordPress core
+  (`wp_redirect_admin_locations`) sends `/admin`, `/dashboard` and `/login` to
+  wp-admin/wp-login on every WordPress site. Kept: it sends a bookmarked `/admin` to
+  where staff now work, reveals nothing (`/wp-admin` is the same on every WordPress
+  site), and is a redirect to a noindex login, not a soft 404. Deep links such as
+  `/admin/orders` are 404s. `test:wp` pins both.
+- **Accounts off:** with `VITE_FEATURE_ACCOUNTS` unset, `accountsEnabled()` builds to
+  `return false`, so no sign-in UI renders. The account code still ships (the
+  minifier does not drop branches behind a function call); the comment in
+  `src/features.ts` that claimed otherwise is corrected. Dead weight, not reachable
+  UI, and Phase 4 turns it on.
+
+**Resume here (next session):** Phase 3 step 2 (policy pages).
 
 ---
 

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fallbackLandingImages, landingApi } from "./api/landing";
+import { fallbackLandingImages } from "./api/landing";
 import { storeApi } from "./api/store";
 import App from "./App";
 import { resetBoot } from "./boot";
@@ -38,8 +38,13 @@ vi.mock("./catalog/useCatalog", () => ({
   }),
 }));
 
+// Signed out unless a test says otherwise (afterEach resets it).
+const session = vi.hoisted(() => ({
+  current: { user: null as unknown, token: null as string | null },
+}));
+
 vi.mock("./auth/Session", () => ({
-  useSession: () => ({ user: null, token: null }),
+  useSession: () => session.current,
 }));
 
 beforeEach(() => {
@@ -57,6 +62,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  session.current = { user: null, token: null };
   localStorage.clear();
   sessionStorage.clear();
   window.history.replaceState({}, "", "/");
@@ -288,7 +294,7 @@ it("shows a not-found page for a URL the storefront does not have", async () => 
 
 it("shows the landing images chosen in wp-admin, without asking an API", () => {
   window.history.replaceState({}, "", "/");
-  const list = vi.spyOn(landingApi, "list");
+  const fetch = vi.spyOn(globalThis, "fetch");
   document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
     {
       landing: {
@@ -320,7 +326,7 @@ it("shows the landing images chosen in wp-admin, without asking an API", () => {
   ).toBeTruthy();
   // An empty caption hides it.
   expect(screen.queryByText(/Products shown are illustrative/)).toBeNull();
-  expect(list).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 
   document.head.innerHTML = "";
   resetBoot();
@@ -364,4 +370,24 @@ it("drops bag entries saved with the old backend's UUID product ids", () => {
   expect(
     screen.getByRole("button", { name: "Open bag, 2 items" }),
   ).toBeTruthy();
+});
+
+it("links to no admin workspace, even for a signed-in admin", () => {
+  // Staff work in wp-admin (ARCHITECTURE.md D8); the storefront has no /admin.
+  session.current = {
+    user: {
+      id: "1",
+      name: "Vee Owner",
+      email: "owner@vee.example",
+      role: "admin",
+      active: true,
+      address: null,
+      phone: null,
+    },
+    token: "token",
+  };
+  render(<App />);
+
+  expect(screen.queryByRole("link", { name: /Admin/ })).toBeNull();
+  expect(document.querySelector('a[href="/admin"]')).toBeNull();
 });
