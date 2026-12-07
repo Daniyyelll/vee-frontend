@@ -5,28 +5,22 @@
   background: var(--color-background);
 }
 
+/* Words only: one centred column on the brand's background. */
 .holding-main {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-
-.holding-media {
-  position: relative;
-  min-height: 100%;
-  background: var(--color-surface);
-}
-
-.holding-media img {
-  position: absolute;
-  inset: 0;
-  height: 100%;
+  place-items: center;
+  padding: 72px 24px;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    var(--color-surface) 0%,
+    var(--color-background) 70%
+  );
 }
 
 .holding-copy {
-  align-self: center;
-  max-width: 520px;
-  padding: 72px clamp(28px, 6vw, 96px);
+  width: 100%;
+  max-width: 540px;
 }
 
 .holding-wordmark {
@@ -188,17 +182,8 @@
 
 @media (max-width: 800px) {
   .holding-main {
-    grid-template-columns: 1fr;
-  }
-
-  .holding-media {
-    min-height: 0;
-    aspect-ratio: 4 / 3;
-  }
-
-  .holding-copy {
-    max-width: none;
-    padding: 36px 24px 56px;
+    place-items: start center;
+    padding: 56px 24px;
   }
 
   .holding-wordmark {

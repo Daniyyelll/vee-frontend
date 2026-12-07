@@ -163,3 +163,9 @@ it("treats holding data in the wrong shape as none", () => {
   serve({});
   expect(bootHolding()).toBeNull();
 });
+
+it("shows no image, only the words and the form", () => {
+  const { container } = renderPage();
+  expect(container.querySelector("img, picture, svg[role='img']")).toBeNull();
+  expect(container.querySelector(".holding-media")).toBeNull();
+});

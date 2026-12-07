@@ -896,6 +896,13 @@ brief: a teaser with a hook and an email sign-up; copy and social links placehol
   local site (indexing off, STAGING banner, customer emails off); re-ran `production`,
   removed the banner, returned the emails to WooCommerce's defaults.
 
+- **No image (owner, 2026-12-07):** the holding page is words and the form only, one
+  centred column on a soft blush gradient; a test pins “no image”. Checked at 1280 and
+  390 px; `npm test` 278.
+- Correction: the first report said the local site was left open; it had been left
+  closed (the check read the option, and an empty answer looked like “off”). Now
+  opened and checked from outside: a guest gets `200` on `/` and `/collection`.
+
 **Resume here (next session):** Phase 3 step 4 (domain and production site; needs the
 domain decision). Before it: owner reviews steps 1–3, then merge
 `phase-3-launch-code` into `main` and push (staging deploys it; run `test:wp` against

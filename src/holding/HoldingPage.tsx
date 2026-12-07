@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowRight, Check } from "lucide-react";
-import { fallbackLandingImages } from "../api/landing";
 import type { HoldingData } from "../boot";
 import PolicyLinks from "../components/PolicyLinks";
 import { joinLaunchList, SignupError } from "./signup";
 import "./holding.css";
-
-const hero = fallbackLandingImages.hero;
 
 /** Enough to catch typos; the server checks properly. */
 function looksLikeEmail(value: string): boolean {
@@ -61,15 +58,6 @@ export default function HoldingPage({ holding }: { holding: HoldingData }) {
   return (
     <div className="holding">
       <main id="main" className="holding-main">
-        <div className="holding-media" aria-hidden="true">
-          <img
-            src={hero.imageUrl}
-            srcSet={`${hero.smallImageUrl} 640w, ${hero.imageUrl} 1024w`}
-            sizes="(max-width: 800px) 100vw, 50vw"
-            alt=""
-            style={{ objectPosition: `${hero.focalX}% ${hero.focalY}%` }}
-          />
-        </div>
         <section className="holding-copy" aria-labelledby="holding-title">
           <p className="holding-wordmark">Vee</p>
           <p className="holding-eyebrow">Opening soon</p>
