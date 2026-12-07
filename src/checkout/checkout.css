@@ -587,3 +587,11 @@
     padding: 20px 22px;
   }
 }
+
+.checkout-submit small a {
+  text-decoration: underline;
+}
+.checkout-footer {
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}

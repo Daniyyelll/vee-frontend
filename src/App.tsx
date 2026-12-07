@@ -34,9 +34,12 @@ import { navigateTo } from "./navigation";
 import ProfilePage from "./profile/ProfilePage";
 import ProductPage from "./product/ProductPage";
 import NotFoundPage from "./components/NotFoundPage";
+import PolicyLinks from "./components/PolicyLinks";
+import ContentPage from "./content/ContentPage";
 import { bootPromo } from "./boot";
 import {
   categorySlugFromPath,
+  contentPageFromPath,
   isStorefrontPath,
   productSlugFromPath,
 } from "./routes";
@@ -526,6 +529,8 @@ function App() {
           bag={bag}
           onAdd={addToBag}
         />
+      ) : contentPageFromPath(path) ? (
+        <ContentPage slug={contentPageFromPath(path)!} />
       ) : !isStorefrontPath(path) ? (
         <NotFoundPage />
       ) : (
@@ -782,6 +787,7 @@ function App() {
         </div>
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} Vee</span>
+          <PolicyLinks className="policy-links" />
           <a href="#main">
             Back to top <ArrowRight size={13} className="up-arrow" />
           </a>

@@ -34,6 +34,7 @@ use the wp-admin path (or hPanel's WP-CLI over SSH).
 | Product category base | **`collection`** → `/collection/{slug}` | Settings → Permalinks → Product permalinks → Product category base | `wp option patch update woocommerce_permalinks category_base collection` then `wp rewrite flush` | Category links from React are 404s | serves categories at /collection/{slug} |
 | Shop page slug | **`collection`** | Pages → Shop → Quick Edit → Slug | `wp post update $(wp option get woocommerce_shop_page_id) --post_name=collection` | `/collection` is a 404 | serves the collection and confirmation pages |
 | Order confirmation page | Published page, slug **`order-confirmation`** (empty content) | Pages → Add New | `wp post create --post_type=page --post_status=publish --post_title='Order confirmation' --post_name=order-confirmation` | `/order-confirmation` is a 404 after every order | serves the collection and confirmation pages |
+| Policy pages | Published pages, slugs **`privacy-policy`**, **`terms`**, **`delivery`**, **`returns`**. The script creates missing ones from the drafts in `themes/vee/setup/policy-drafts.php` and never changes an existing one (except WordPress's untouched "Suggested text:" privacy guide). Also: Settings → Privacy → privacy page = `privacy-policy`; WooCommerce → Settings → Advanced → Terms and conditions = `terms` | Pages → Add New | (script) | That page is a 404, and its footer link is broken | serves each policy page with its text in the boot JSON |
 | Plugins | WooCommerce, Rank Math SEO | Plugins | `wp plugin install woocommerce seo-by-rank-math --activate` | No store / no SEO `<head>` | serves product pages (og:title) |
 | PHP memory | `WP_MEMORY_LIMIT` ≥ 256M | WooCommerce → Status → WP memory limit | `wp eval 'echo WP_MEMORY_LIMIT;'` | Fatal errors under load or in cron (R10) | manual |
 | Site title and tagline | **Vee** / **A moment, just for you.** | Settings → General | `wp option update blogname Vee` and `wp option update blogdescription 'A moment, just for you.'` | Titles say "WordPress" or end in a stray separator | titles pages the way React does |
@@ -46,7 +47,8 @@ use the wp-admin path (or hPanel's WP-CLI over SSH).
 | WordPress sample content | "Hello world!" post and "Sample Page" **deleted** | Posts / Pages → Trash, then empty Trash | `wp post delete 1 2 --force` (check the ids first) | Dead URLs in sitemaps and feeds | lists storefront URLs only in the sitemap |
 | Selling and shipping | Egypt only; zone "Greater Cairo" (EGC + EGGZ), Flat rate 80.00; catch-all zone has no method | WooCommerce → Settings → General / Shipping | see `docs/PHASE0_SPIKE.md` | Wrong totals, or orders outside the service area | manual (COD order) |
 
-Do not delete or rename the Shop, Checkout or Order confirmation pages in wp-admin.
+Do not delete or rename the Shop, Checkout or Order confirmation pages, or change the
+slug of a policy page, in wp-admin.
 
 Rank Math caches sitemaps as files (`wp-content/uploads/rank-math/`). Saving its settings
 in wp-admin clears them; after changing options another way, run
@@ -59,6 +61,13 @@ images (with image description and crop focus), image caption. Optional: empty v
 fall back to the bundled images and hide the promo bar. These are site content, not
 setup, so staging and production may differ; after **Publish**, clear the page cache
 if the change does not show.
+
+**Pages → Privacy policy, Terms of sale, Delivery, Returns:** the policy texts. Edit
+them like any WordPress page; the storefront shows the change on the next page load.
+Headings, paragraphs, bold/italic, lists, links, quotes and simple tables come through;
+anything else (images, colours, embeds, custom HTML) is removed by the theme on purpose.
+**Before launch, replace every `[PLACEHOLDER]`**: `test:wp` against production fails
+while one is left.
 
 ## Code deployment (once per site)
 

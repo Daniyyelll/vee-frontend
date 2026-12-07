@@ -1,0 +1,116 @@
+.content-page {
+  min-height: 70vh;
+  padding: 72px 5.5% 110px;
+  background: var(--color-background);
+}
+
+.content-page article {
+  max-width: 68ch;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+
+.content-page header {
+  padding-bottom: 34px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.content-page h1 {
+  font-family: var(--display);
+  font-size: clamp(40px, 5vw, 64px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.content-page header p {
+  margin-top: 16px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.content-body {
+  padding-top: 10px;
+  font-size: 15px;
+  line-height: 1.85;
+}
+
+.content-body h2,
+.content-body h3,
+.content-body h4 {
+  margin: 40px 0 0;
+  font-family: var(--display);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.content-body h2 {
+  font-size: 24px;
+}
+
+.content-body h3 {
+  font-size: 19px;
+}
+
+.content-body h4 {
+  font-size: 16px;
+}
+
+.content-body p,
+.content-body ul,
+.content-body ol,
+.content-body blockquote,
+.content-body table {
+  margin: 16px 0 0;
+}
+
+.content-body ul,
+.content-body ol {
+  padding-left: 1.3em;
+}
+
+.content-body li + li {
+  margin-top: 6px;
+}
+
+.content-body a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.content-body a:hover,
+.content-body a:focus-visible {
+  color: var(--color-primary-hover);
+}
+
+.content-body blockquote {
+  padding-left: 20px;
+  border-left: 2px solid var(--color-peach);
+  color: var(--color-muted);
+}
+
+.content-body hr {
+  margin: 36px 0 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.content-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.content-body th,
+.content-body td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+@media (max-width: 800px) {
+  .content-page {
+    padding: 44px 24px 72px;
+  }
+}

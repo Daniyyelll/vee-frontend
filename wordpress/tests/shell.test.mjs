@@ -322,6 +322,74 @@ describe("boot JSON", () => {
   });
 });
 
+const policyPages = ["privacy-policy", "terms", "delivery", "returns"];
+
+describe("policy pages", () => {
+  it("serves each policy page with its text in the boot JSON", async () => {
+    for (const slug of policyPages) {
+      const path = `/${slug}`;
+      const { response, html } = await page(path);
+      assert.equal(
+        response.status,
+        200,
+        `${path} (create it: docs/SITE_SETTINGS.md)`,
+      );
+      assertShell(html, path);
+      const { page: content } = bootOf(html);
+      assert.equal(content?.slug, slug, path);
+      assert.ok(content.title.length > 0, `${path}: no title`);
+      assert.ok(content.html.length > 0, `${path}: no text`);
+      assert.match(content.modified, /^\d{4}-\d{2}-\d{2}$/, path);
+      const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+      assert.ok(title.startsWith(content.title), `${path}: <title> ${title}`);
+    }
+  });
+
+  it("embeds only simple formatting, never scripts, styles or attributes", async () => {
+    const allowed = new Set(
+      "p h2 h3 h4 ul ol li strong em a br hr blockquote table thead tbody tfoot tr th td".split(
+        " ",
+      ),
+    );
+    for (const slug of policyPages) {
+      const { html } = bootOf((await page(`/${slug}`)).html).page;
+      for (const [, name] of html.matchAll(/<\/?([a-z0-9]+)/gi)) {
+        assert.ok(allowed.has(name.toLowerCase()), `/${slug}: <${name}>`);
+      }
+      for (const [tag] of html.matchAll(/<[a-z][^>]*>/gi)) {
+        assert.match(
+          tag,
+          /^<[a-z0-9]+( href="[^"]*")?\s*\/?>$/i,
+          `/${slug}: ${tag}`,
+        );
+      }
+    }
+  });
+
+  it("embeds no page on other URLs", async () => {
+    for (const path of ["/", "/collection", "/products/lip-balm"]) {
+      assert.equal(bootOf((await page(path)).html).page, undefined, path);
+    }
+  });
+
+  it("leaves no [placeholder] on a site search engines can see", async (t) => {
+    // Drafts start with [placeholders] for facts the owner fills in (step 2).
+    // Production must have none; staging (noindex) and this PC may.
+    if (
+      /\/\/(localhost|127\.0\.0\.1)\b/.test(site) ||
+      (await siteIsNoindex())
+    ) {
+      t.skip("drafts may keep placeholders here");
+      return;
+    }
+    for (const slug of policyPages) {
+      const { html } = bootOf((await page(`/${slug}`)).html).page;
+      const left = html.match(/\[[^\]]{2,}\]/);
+      assert.equal(left, null, `/${slug} still says ${left?.[0]}`);
+    }
+  });
+});
+
 describe("SEO", () => {
   async function sitemapUrls(path) {
     const response = await get(path);
@@ -342,6 +410,9 @@ describe("SEO", () => {
 
     const pages = await sitemapUrls("/page-sitemap.xml");
     assert.ok(pages.includes("/collection"), `pages: ${pages}`);
+    for (const slug of policyPages) {
+      assert.ok(pages.includes(`/${slug}`), `/${slug} missing from: ${pages}`);
+    }
     for (const path of [
       "/cart",
       "/checkout",

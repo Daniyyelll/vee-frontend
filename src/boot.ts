@@ -5,7 +5,12 @@
  * Anything missing or malformed here just means "ask the API as usual".
  */
 
-export type Boot = { product?: unknown; landing?: unknown; promo?: unknown };
+export type Boot = {
+  product?: unknown;
+  landing?: unknown;
+  promo?: unknown;
+  page?: unknown;
+};
 
 let boot: Boot | null = null;
 
@@ -77,4 +82,36 @@ export function bootLanding(): Record<string, unknown> | null {
   return landing && typeof landing === "object" && !Array.isArray(landing)
     ? (landing as Record<string, unknown>)
     : null;
+}
+
+/** A policy page as staff wrote it in wp-admin (theme inc/pages.php). */
+export type ContentPageData = {
+  title: string;
+  /** HTML already reduced by the server; render it with richTextToReact only. */
+  html: string;
+  /** Last edit as YYYY-MM-DD, or null. */
+  modified: string | null;
+};
+
+/**
+ * The policy page embedded for this URL, if it is the one asked for. Kept for
+ * the whole visit, so Back to the page shows it again without a request.
+ */
+export function bootContentPage(slug: string): ContentPageData | null {
+  const page = readBoot().page as Record<string, unknown> | null | undefined;
+  if (
+    !page ||
+    typeof page !== "object" ||
+    page.slug !== slug ||
+    typeof page.title !== "string" ||
+    typeof page.html !== "string"
+  ) {
+    return null;
+  }
+  const modified =
+    typeof page.modified === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(page.modified)
+      ? page.modified
+      : null;
+  return { title: page.title, html: page.html, modified };
 }

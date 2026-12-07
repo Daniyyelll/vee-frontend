@@ -3,6 +3,7 @@ import {
   categoryForSlug,
   categorySlugFromPath,
   collectionPath,
+  contentPageFromPath,
   isStorefrontPath,
   pageTitle,
   productSlugFromPath,
@@ -97,4 +98,30 @@ it("titles each page, and calls an unknown URL not found", () => {
   expect(pageTitle("/profile")).toBe("Page not found — Vee");
   vi.stubEnv("VITE_FEATURE_ACCOUNTS", "true");
   expect(pageTitle("/profile")).toBe("Your profile — Vee");
+});
+
+it("knows the policy pages staff edit in wp-admin", () => {
+  expect(contentPageFromPath("/privacy-policy")).toBe("privacy-policy");
+  expect(contentPageFromPath("/terms")).toBe("terms");
+  expect(contentPageFromPath("/delivery")).toBe("delivery");
+  expect(contentPageFromPath("/returns")).toBe("returns");
+  for (const path of [
+    "/",
+    "/terms/",
+    "/terms/extra",
+    "/sample-page",
+    "/cart",
+  ]) {
+    expect(contentPageFromPath(path), path).toBeNull();
+  }
+  for (const path of ["/privacy-policy", "/terms", "/delivery", "/returns"]) {
+    expect(isStorefrontPath(path), path).toBe(true);
+  }
+});
+
+it("titles the policy pages until their own title arrives", () => {
+  expect(pageTitle("/privacy-policy")).toBe("Privacy policy — Vee");
+  expect(pageTitle("/terms")).toBe("Terms of sale — Vee");
+  expect(pageTitle("/delivery")).toBe("Delivery — Vee");
+  expect(pageTitle("/returns")).toBe("Returns — Vee");
 });

@@ -177,6 +177,66 @@ if ( ! $vee_confirmation ) {
 }
 vee_report( 'Page /order-confirmation published', $vee_changed );
 
+// Policy pages (ARCHITECTURE.md §12.5 step 2). Created from the drafts in the theme
+// only when missing; an existing page is the owner's text and is never changed. The
+// one exception is WordPress's own privacy page while it still holds core's
+// "Suggested text:" guide, which was never meant to be published.
+$vee_drafts_file = get_theme_file_path( 'setup/policy-drafts.php' );
+$vee_drafts      = is_readable( $vee_drafts_file ) ? require $vee_drafts_file : null;
+if ( ! is_array( $vee_drafts ) ) {
+	WP_CLI::warning( "Policy drafts not found at $vee_drafts_file (theme not deployed yet?). Policy pages not created." );
+} else {
+	foreach ( $vee_drafts as $vee_slug => list( $vee_title, $vee_content ) ) {
+		$vee_page = get_page_by_path( $vee_slug, OBJECT, 'page' );
+		if ( ! $vee_page ) {
+			wp_insert_post(
+				array(
+					'post_type'    => 'page',
+					'post_status'  => 'publish',
+					'post_title'   => $vee_title,
+					'post_name'    => $vee_slug,
+					'post_content' => $vee_content,
+				)
+			);
+			vee_report( "Policy page /$vee_slug created from the draft", true );
+			continue;
+		}
+		$vee_core_guide = str_contains( $vee_page->post_content, 'privacy-policy-tutorial' );
+		$vee_changed    = $vee_core_guide || 'publish' !== $vee_page->post_status;
+		if ( $vee_changed ) {
+			$vee_update = array(
+				'ID'          => $vee_page->ID,
+				'post_status' => 'publish',
+			);
+			if ( $vee_core_guide ) {
+				$vee_update['post_title']   = $vee_title;
+				$vee_update['post_content'] = $vee_content;
+			}
+			wp_update_post( $vee_update );
+		}
+		vee_report( "Policy page /$vee_slug published" . ( $vee_core_guide ? " (WordPress's privacy guide replaced by the draft)" : '' ), $vee_changed );
+	}
+
+	// WordPress and WooCommerce link these pages in their own screens and emails.
+	$vee_privacy = get_page_by_path( 'privacy-policy', OBJECT, 'page' );
+	$vee_terms   = get_page_by_path( 'terms', OBJECT, 'page' );
+	if ( $vee_privacy ) {
+		vee_option( 'wp_page_for_privacy_policy', (string) $vee_privacy->ID );
+	}
+	if ( $vee_terms ) {
+		vee_option( 'woocommerce_terms_page_id', (string) $vee_terms->ID );
+	}
+
+	// WooCommerce's "Refund and Returns Policy" draft would be a second returns page
+	// to keep in step with /returns. To the bin (restorable) while it is a draft.
+	$vee_wc_returns = get_page_by_path( 'refund_returns', OBJECT, 'page' );
+	$vee_changed    = $vee_wc_returns && 'draft' === $vee_wc_returns->post_status;
+	if ( $vee_changed ) {
+		wp_trash_post( $vee_wc_returns->ID );
+	}
+	vee_report( 'WooCommerce draft "Refund and Returns Policy" in the bin (Vee uses /returns)', $vee_changed );
+}
+
 // WordPress's sample content: dead URLs otherwise.
 foreach ( array( 'hello-world' => 'post', 'sample-page' => 'page' ) as $vee_slug => $vee_type ) {
 	$vee_sample = get_page_by_path( $vee_slug, OBJECT, $vee_type );

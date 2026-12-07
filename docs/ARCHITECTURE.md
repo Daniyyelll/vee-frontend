@@ -802,7 +802,51 @@ no `fetch` happens at all. `npm test` 249 (259 − 11 admin tests + 1), `tsc` cl
   `src/features.ts` that claimed otherwise is corrected. Dead weight, not reachable
   UI, and Phase 4 turns it on.
 
-**Resume here (next session):** Phase 3 step 2 (policy pages).
+**Step 2 (2026-12-07): policy pages.** `/privacy-policy`, `/terms`, `/delivery`,
+`/returns` are ordinary WordPress pages that staff edit in wp-admin.
+- **Served like every storefront URL:** the slugs are listed in `inc/pages.php`
+  (`VEE_CONTENT_PAGES`) and `src/routes.ts`; `vee_is_storefront_request()` lets them
+  through, anything else stays a 404. Rank Math titles them (“Returns — Vee”) and the
+  sitemap lists them.
+- **Content in the boot JSON** (`page: {slug, title, html, modified}`), so no new API
+  zone (D3) and no request. Links to these pages **load the page from the server**
+  (`navigateTo` leaves them to the browser): the text only arrives with the page.
+- **No `dangerouslySetInnerHTML`; two filters.** The theme keeps only headings,
+  paragraphs, bold/italic, lists, links (`http`, `https`, `mailto`, `tel`), quotes,
+  rules and simple tables, with no attribute but `href` (`wp_kses`). Script, style,
+  iframe, SVG and the like are removed with their content first, because `wp_kses`
+  keeps a removed tag's text and would print a script as words. React then builds
+  elements from the same allow-list (`src/content/richText.tsx`, DOMParser, as in
+  `text.ts`). Administrators may type raw HTML (`unfiltered_html`), so one filter
+  alone would be one mistake away from a script on the storefront. Probed with a hostile
+  page: script, style, image, iframe, SVG, `onclick`, `style` and `class` all gone.
+- **Drafts ship with the theme** (`themes/vee/setup/policy-drafts.php`, block-editor
+  markup) because the setup script is downloaded alone (STAGING_SETUP.md). The
+  script creates a missing page from its draft and **never changes an existing page**,
+  except WordPress's untouched “Suggested text:” privacy guide, which it replaces. It
+  also points WordPress's privacy page and WooCommerce's terms page at them and moves
+  WooCommerce's draft “Refund and Returns Policy” to the bin. Two runs: second all `ok`.
+- **Placeholders guard:** unknown facts are `[IN BRACKETS]`; `test:wp` fails on an
+  indexable remote site (production) while one is left (skipped on staging and locally).
+- Footer and checkout footer link the four pages; the place-order note reads “… and
+  agree to our Terms of sale” (link). No checkbox: the Store API does not enforce
+  WooCommerce's terms setting, and the note sits at the point of ordering.
+- `npm test` 269 (+20), `test:wp` 25 + 1 skipped; checked in a browser at desktop
+  and 390 px.
+
+Legal points found while drafting (not legal advice; for the owner and a lawyer):
+- Egypt's Consumer Protection Law 181/2018 and its regulations are reported to give 14
+  days to return or exchange and 30 days for defective products. The draft's return
+  window placeholder says “at least 14 days”; “the customer pays return delivery” is
+  written for change-of-mind returns only, with damaged, faulty or wrong items at
+  Vee's cost. The same law is reported to require clear Arabic in advertising; whether
+  the policy pages need Arabic versions is open.
+- The Personal Data Protection Law 151/2020 (Art. 17–18) requires prior explicit
+  consent, a named sender, an easy opt-out and 3 years of consent records for
+  direct-marketing email; its 2025 executive regulations are reported to require a
+  PDPC licence for it. This shapes step 3's sign-up.
+
+**Resume here (next session):** Phase 3 step 3 (holding page with email sign-up).
 
 ---
 

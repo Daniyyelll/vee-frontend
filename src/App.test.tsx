@@ -391,3 +391,44 @@ it("links to no admin workspace, even for a signed-in admin", () => {
   expect(screen.queryByRole("link", { name: /Admin/ })).toBeNull();
   expect(document.querySelector('a[href="/admin"]')).toBeNull();
 });
+
+it("shows a policy page inside the store's header and footer", () => {
+  window.history.replaceState({}, "", "/returns");
+  document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
+    {
+      page: {
+        slug: "returns",
+        title: "Returns",
+        html: "<p>Unopened items only.</p>",
+        modified: "2026-12-07",
+      },
+    },
+  )}</script>`;
+  resetBoot();
+  render(<App />);
+
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Returns" }),
+  ).toBeTruthy();
+  expect(screen.getByText("Unopened items only.")).toBeTruthy();
+  expect(document.querySelector(".site-header")).toBeTruthy();
+  expect(document.querySelector(".site-footer")).toBeTruthy();
+
+  document.head.innerHTML = "";
+  resetBoot();
+});
+
+it("links every policy page from the footer", () => {
+  render(<App />);
+  const footer = screen.getByRole("navigation", { name: "Store policies" });
+  const links = [...footer.querySelectorAll("a")].map((link) => [
+    link.textContent,
+    link.getAttribute("href"),
+  ]);
+  expect(links).toEqual([
+    ["Delivery", "/delivery"],
+    ["Returns", "/returns"],
+    ["Terms of sale", "/terms"],
+    ["Privacy policy", "/privacy-policy"],
+  ]);
+});

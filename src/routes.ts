@@ -9,6 +9,26 @@ import { accountsEnabled } from "./features";
 
 const COLLECTION = "/collection";
 
+/**
+ * Policy pages: ordinary WordPress pages that staff write in wp-admin. The theme
+ * serves exactly these slugs (inc/routes.php) and embeds the page in the boot
+ * JSON, so a link to one loads it from the server (see navigateTo).
+ */
+const CONTENT_PAGES = {
+  "privacy-policy": "Privacy policy",
+  terms: "Terms of sale",
+  delivery: "Delivery",
+  returns: "Returns",
+} as const;
+
+export type ContentPageSlug = keyof typeof CONTENT_PAGES;
+
+/** `"/terms"` → `"terms"`; null for anything that is not a policy page. */
+export function contentPageFromPath(path: string): ContentPageSlug | null {
+  const slug = path.slice(1);
+  return Object.hasOwn(CONTENT_PAGES, slug) ? (slug as ContentPageSlug) : null;
+}
+
 /** URL segment for a category: its WooCommerce slug, or its id if it has none. */
 function categorySegment(category: Pick<Category, "id" | "slug">): string {
   return category.slug || category.id;
@@ -63,6 +83,7 @@ export function isStorefrontPath(path: string): boolean {
     return true;
   }
   if (categorySlugFromPath(path) || productSlugFromPath(path)) return true;
+  if (contentPageFromPath(path)) return true;
   if (path === "/profile" || path === "/reset-password") {
     return accountsEnabled();
   }
@@ -81,5 +102,7 @@ export function pageTitle(path: string): string {
   if (path === "/checkout") return "Checkout — Vee";
   if (path === "/profile") return "Your profile — Vee";
   if (path === "/order-confirmation") return "Order placed — Vee";
+  const contentPage = contentPageFromPath(path);
+  if (contentPage) return `${CONTENT_PAGES[contentPage]} — Vee`;
   return "Vee — A moment, just for you.";
 }

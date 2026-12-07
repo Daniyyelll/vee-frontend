@@ -397,3 +397,33 @@ it("offers only guest checkout while accounts are off", async () => {
   );
   vi.unstubAllEnvs();
 });
+
+it("links the terms, returns and privacy pages where the order is placed", async () => {
+  const guestQuote = vi.spyOn(storeApi, "guestQuote").mockResolvedValue(quote);
+  render(
+    <SessionProvider>
+      <CheckoutPage
+        bag={{ [product.id]: 2 }}
+        setBag={vi.fn()}
+        products={[product]}
+        onPlaced={vi.fn()}
+      />
+    </SessionProvider>,
+  );
+  await waitFor(() => expect(guestQuote).toHaveBeenCalled());
+
+  const notice = screen.getByText(/By placing your order/);
+  expect(notice.textContent).toBe(
+    "By placing your order, you confirm your delivery details above and agree to our Terms of sale.",
+  );
+  expect(
+    within(notice)
+      .getByRole("link", { name: "Terms of sale" })
+      .getAttribute("href"),
+  ).toBe("/terms");
+
+  const footer = screen.getByRole("navigation", { name: "Store policies" });
+  expect(
+    [...footer.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+  ).toEqual(["/delivery", "/returns", "/terms", "/privacy-policy"]);
+});

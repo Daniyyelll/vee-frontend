@@ -19,6 +19,7 @@ import type {
   Product,
 } from "../api/store";
 import { useSession } from "../auth/Session";
+import PolicyLinks from "../components/PolicyLinks";
 import ProductImage from "../components/ProductImage";
 import QuantityInput from "../components/QuantityInput";
 import { navigateTo } from "../navigation";
@@ -852,7 +853,7 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
                   </button>
                   <small>
                     By placing your order, you confirm your delivery details
-                    above.
+                    above and agree to our <a href="/terms">Terms of sale</a>.
                   </small>
                 </div>
               </>
@@ -862,6 +863,7 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
       </main>
       <footer className="checkout-footer">
         <span>© {new Date().getFullYear()} Vee</span>
+        <PolicyLinks className="policy-links" />
         <span>Beauty, at a gentler pace.</span>
       </footer>
     </div>
