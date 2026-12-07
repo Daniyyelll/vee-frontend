@@ -903,10 +903,40 @@ brief: a teaser with a hook and an email sign-up; copy and social links placehol
   closed (the check read the option, and an empty answer looked like “off”). Now
   opened and checked from outside: a guest gets `200` on `/` and `/collection`.
 
-**Resume here (next session):** Phase 3 step 4 (domain and production site; needs the
-domain decision). Before it: owner reviews steps 1–3, then merge
-`phase-3-launch-code` into `main` and push (staging deploys it; run `test:wp` against
-staging).
+**Resume here (next session).** Steps 1–3 are committed on the local branch
+`phase-3-launch-code` (`d820d33`, `fb8048e`, `9639bbb`, `85924a5`), not pushed.
+Remaining, in order (agreed with the owner 2026-12-07):
+
+0. **Steps 1–3 onto staging** (needs nothing new). Owner reviews the commits, merges
+   into `main` and pushes (CI deploys staging). Owner re-runs the setup script with
+   `staging` (STAGING_SETUP.md): it creates the four policy pages staging lacks. Then
+   `VEE_WP_URL=<staging> npm run test:wp`; Stark reads the result.
+   Optional, offered and not yet answered: move WooCommerce → Launch sign-ups higher
+   (or a top-level “Vee” menu) and show Cairo time on it instead of UTC (stored
+   value stays UTC). Do before the push if the owner says yes.
+1. **Step 4, domain and production** (blocks 5–7). Owner picks and buys the `.com`
+   on Hostinger; new WordPress site; STAGING_SETUP.md Parts A–D with the production
+   differences (no banner, customer emails on, indexable, `production` script run,
+   which turns the holding page on); one Git deploy into `themes/vee` + loader;
+   `www` and `http://` → `https://` apex. Stark gives click-by-click steps and replaces
+   the `veebeauty.store` placeholder in the docs.
+2. **Step 5, order email.** Mailbox on the domain (e.g. `orders@`), free SMTP plugin
+   set in wp-admin, SPF/DKIM/DMARC. Gate: test order emails customer and admin,
+   mail-tester ≥ 9/10, Gmail inbox not spam.
+3. **Step 6, real catalog** (owner, behind the holding page): products, categories,
+   real delivery fee and any free-delivery threshold, landing images and promo, and
+   **every `[PLACEHOLDER]` in the policy pages replaced** (lawyer: return window,
+   Arabic versions, PDPC licence for the launch email).
+4. **Step 7, launch and gate.** Backup, delete test orders, sitemap to Search Console,
+   staff process for COD phone confirmation; untick the holding page, send the launch
+   email (CSV from Launch sign-ups, mailing tool with unsubscribe link, from the step 5
+   mailbox); repeat the two-browser cart and Customer IP checks on the real domain.
+   Gate: one real order placed, delivered, cash collected, marked Completed;
+   `test:wp` against production with no preview key.
+
+Waiting on the owner: (a) review and push steps 1–3; (b) the domain (only blocker
+for step 4); (c) yes/no on the two optional sign-up page fixes. Then Phase 4
+(accounts) and Phase 5 (Paymob).
 
 ---
 
