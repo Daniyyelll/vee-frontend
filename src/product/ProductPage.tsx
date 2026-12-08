@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { ApiError, messageOf } from "../api/client";
-import { formatPrice, storeApi } from "../api/store";
+import { formatPrice, formatPriceRange, storeApi } from "../api/store";
 import type { Category, Product } from "../api/store";
+import { findVariation, hasOptions, initialChoices } from "../api/variants";
+import type { Choices } from "../api/variants";
+import OptionPicker from "../swatches/OptionPicker";
+import { bootSwatchSettings } from "../swatches/settings";
 import { navigateTo } from "../navigation";
 import { collectionPath } from "../routes";
 import ProductGallery from "../components/ProductGallery";
@@ -12,7 +16,8 @@ import "./product.css";
 type Props = {
   slug: string;
   categories: Category[];
-  onAdd: (product: Product) => void;
+  /** A simple product, or a variation with its "Any" choices. */
+  onAdd: (product: Product, any?: Choices) => void;
   onSignIn: () => void;
   onLoaded: (product: Product) => void;
 };
@@ -29,6 +34,10 @@ export default function ProductPage({
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [reload, setReload] = useState(0);
+  const [settings] = useState(bootSwatchSettings);
+  const [choices, setChoices] = useState<Choices>({});
+  const [variants, setVariants] = useState<Map<string, Product> | null>(null);
+  const [variantsError, setVariantsError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -36,12 +45,25 @@ export default function ProductPage({
     setProduct(null);
     setError("");
     setMissing(false);
+    setVariants(null);
+    setVariantsError("");
     storeApi
       .product(slug, controller.signal)
-      .then((item) => {
-        if (!controller.signal.aborted) {
-          setProduct(item);
-          onLoaded(item);
+      .then(async (item) => {
+        if (controller.signal.aborted) return;
+        // Opened from a variation link (?attribute_pa_shade=rose), or with
+        // defaults set in wp-admin.
+        setChoices(initialChoices(item, window.location.search));
+        setProduct(item);
+        onLoaded(item);
+        if (!hasOptions(item)) return;
+        try {
+          const list = await storeApi.variations(item.id, controller.signal);
+          if (!controller.signal.aborted) {
+            setVariants(new Map(list.map((entry) => [entry.id, entry])));
+          }
+        } catch (cause) {
+          if (!controller.signal.aborted) setVariantsError(messageOf(cause));
         }
       })
       .catch((cause: unknown) => {
@@ -63,6 +85,38 @@ export default function ProductPage({
   const category = product
     ? categories.find((item) => item.id === product.categoryId)
     : undefined;
+  const options = product?.options ?? [];
+  const resolved = product ? findVariation(product, choices) : null;
+  const variant = resolved ? variants?.get(resolved.id) : undefined;
+  const missingOptions = options.filter((option) => !choices[option.key]);
+  // The chosen variation's own photo leads; the product's photos follow.
+  const shown = useMemo(() => {
+    if (!product || !variant?.imageUrl) return product;
+    const urls = [
+      variant.imageUrl,
+      ...(product.imageUrls ?? []).filter((url) => url !== variant.imageUrl),
+    ];
+    return { ...product, imageUrl: urls[0], imageUrls: urls };
+  }, [product, variant]);
+  const variable = !!product && hasOptions(product);
+  const forSale = variable ? variant : product;
+  const available = !!forSale && forSale.stockQuantity > 0;
+  let status = "";
+  if (product && !variable) {
+    status = available ? "Available" : "Currently out of stock";
+  } else if (product) {
+    if (product.stockQuantity === 0) status = "Currently out of stock";
+    else if (missingOptions.length)
+      status = `Choose ${missingOptions
+        .map((option) => option.name.toLowerCase())
+        .join(" and ")}`;
+    else if (!resolved) status = "This combination is not available";
+    else if (!variant)
+      status = variantsError
+        ? "Availability could not be checked"
+        : "Checking availability…";
+    else status = available ? "Available" : "Currently out of stock";
+  }
 
   return (
     <main id="main" className="product-page">
@@ -132,33 +186,75 @@ export default function ProductPage({
         <>
           <section className="product-stage" aria-labelledby="product-title">
             <div className="product-media">
-              <ProductGallery key={product.id} product={product} />
+              <ProductGallery
+                key={`${product.id}-${shown?.imageUrl ?? ""}`}
+                product={shown ?? product}
+              />
             </div>
             <div className="product-purchase">
               <h1 id="product-title">{product.productName}</h1>
-              <p className="product-page-price">{formatPrice(product)}</p>
+              <p className="product-page-price" aria-live="polite">
+                {variant ? formatPrice(variant) : formatPriceRange(product)}
+              </p>
               {product.description && (
                 <p className="product-page-description">
                   {product.description}
                 </p>
               )}
+              {options.length > 0 && (
+                <>
+                  <OptionPicker
+                    product={product}
+                    options={options}
+                    choices={choices}
+                    onChange={setChoices}
+                    inStock={(id) => {
+                      const entry = variants?.get(id);
+                      return entry ? entry.stockQuantity > 0 : undefined;
+                    }}
+                    context={settings.product}
+                    style={settings.style}
+                    labelPosition={settings.product.labelPosition}
+                    disableOutOfStock={settings.product.disableOutOfStock}
+                    autoConvert={settings.product.autoConvert}
+                    idPrefix={`product-${product.id}`}
+                  />
+                  {Object.keys(choices).length > 0 && (
+                    <button
+                      type="button"
+                      className="option-clear"
+                      onClick={() => setChoices({})}
+                    >
+                      Clear selection
+                    </button>
+                  )}
+                </>
+              )}
               <p
                 className={`product-page-stock ${
-                  product.stockQuantity > 0 ? "in-stock" : "out-of-stock"
+                  available
+                    ? "in-stock"
+                    : variable && product.stockQuantity > 0
+                      ? "pending"
+                      : "out-of-stock"
                 }`}
                 aria-live="polite"
               >
-                {product.stockQuantity > 0
-                  ? "Available"
-                  : "Currently out of stock"}
+                {status}
               </p>
               <button
                 className="solid-link product-page-add"
-                disabled={product.stockQuantity === 0}
-                onClick={() => onAdd(product)}
+                disabled={!available}
+                onClick={() => {
+                  if (forSale) onAdd(forSale, resolved?.any);
+                }}
               >
-                {product.stockQuantity > 0 ? "Add to bag" : "Out of stock"}
-                {product.stockQuantity > 0 && <Plus size={17} />}
+                {available
+                  ? "Add to bag"
+                  : variable && product.stockQuantity > 0 && !variant
+                    ? "Choose your options"
+                    : "Out of stock"}
+                {available && <Plus size={17} />}
               </button>
               <a
                 className="product-back-link"

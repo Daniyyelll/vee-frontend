@@ -5,6 +5,8 @@ import categoriesFixture from "../../../wordpress/fixtures/store-categories.json
 import checkoutFixture from "../../../wordpress/fixtures/store-checkout-cod.json";
 import receiptFixture from "../../../wordpress/fixtures/store-order-receipt.json";
 import productFixture from "../../../wordpress/fixtures/store-product.json";
+import variationsCartFixture from "../../../wordpress/fixtures/store-cart-variations.json";
+import variationsFixture from "../../../wordpress/fixtures/store-variations.json";
 import { resetBoot } from "../../boot";
 import { ApiError } from "../client";
 import { resetWooSession } from "./client";
@@ -15,6 +17,8 @@ import {
   listCategories,
   listProducts,
   listReviews,
+  listVariations,
+  listVariationsById,
   getProduct,
   orderReceipt,
   placeGuestOrder,
@@ -479,5 +483,134 @@ describe("orderReceipt", () => {
     await expect(orderReceipt(21, token)).rejects.toMatchObject({
       status: 404,
     });
+  });
+});
+
+describe("variations", () => {
+  const variationsCart: WooCart = {
+    ...giza,
+    items: variationsCartFixture.items,
+  };
+  const [berryLine, nudeLine] = variationsCart.items;
+
+  it("lists a variable product's variations", async () => {
+    const requests = fakeStore({
+      "GET /wc/store/v1/products?type=variation&parent%5B%5D=47&per_page=100":
+        () => ({ body: variationsFixture }),
+    });
+
+    const variations = await listVariations("47");
+
+    expect(variations).toHaveLength(5);
+    expect(variations[0]).toMatchObject({ parentId: "47" });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("uses the variations embedded in the page once, for their product only", async () => {
+    document.body.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
+      { variations: variationsFixture },
+    )}</script>`;
+    resetBoot();
+    const requests = fakeStore({
+      "GET /wc/store/v1/products?type=variation&parent%5B%5D=53&per_page=100":
+        () => ({ body: [] }),
+      "GET /wc/store/v1/products?type=variation&parent%5B%5D=47&per_page=100":
+        () => ({ body: variationsFixture }),
+    });
+
+    await expect(listVariations("53")).resolves.toEqual([]);
+    await expect(listVariations("47")).resolves.toHaveLength(5);
+    await expect(listVariations("47")).resolves.toHaveLength(5);
+    expect(requests.map((request) => request.path)).toEqual([
+      "/wc/store/v1/products?type=variation&parent%5B%5D=53&per_page=100",
+      "/wc/store/v1/products?type=variation&parent%5B%5D=47&per_page=100",
+    ]);
+    document.body.innerHTML = "";
+    resetBoot();
+  });
+
+  it("loads variations by ID for a restored bag", async () => {
+    const requests = fakeStore({
+      "GET /wc/store/v1/products?type=variation&per_page=100&include%5B%5D=59&include%5B%5D=61":
+        () => ({ body: variationsFixture.slice(0, 2) }),
+    });
+
+    await expect(listVariationsById(["59", "61"])).resolves.toHaveLength(2);
+    await expect(listVariationsById([])).resolves.toEqual([]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("adds a variation with the values chosen for its Any options", async () => {
+    const requests = fakeStore({
+      "GET /wc/store/v1/cart": () => ({ body: emptyCart }),
+      "POST /wc/store/v1/batch": batch(() => ({ body: variationsCart })),
+    });
+
+    await guestQuote(
+      [
+        { productId: `${berryLine.id}?pa_size=10-ml`, quantity: 1 },
+        { productId: String(nudeLine.id), quantity: 2 },
+      ],
+      null,
+    );
+
+    expect(batched(requests).slice(0, 2)).toEqual([
+      {
+        path: "/wc/store/v1/cart/add-item",
+        body: {
+          id: berryLine.id,
+          quantity: 1,
+          variation: [{ attribute: "pa_size", value: "10-ml" }],
+        },
+      },
+      {
+        path: "/wc/store/v1/cart/add-item",
+        body: { id: nudeLine.id, quantity: 2 },
+      },
+    ]);
+  });
+
+  it("tells two lines of one Any variation apart", async () => {
+    const requests = fakeStore({
+      "GET /wc/store/v1/cart": () => ({ body: variationsCart }),
+      "POST /wc/store/v1/batch": batch(() => ({ body: variationsCart })),
+    });
+
+    // Same variation, other size: the 10 ml line goes, a 5 ml line comes.
+    await guestQuote(
+      [
+        { productId: `${berryLine.id}?pa_size=5-ml`, quantity: 1 },
+        { productId: String(nudeLine.id), quantity: 2 },
+      ],
+      null,
+    );
+
+    expect(batched(requests)).toEqual([
+      { path: "/wc/store/v1/cart/remove-item", body: { key: berryLine.key } },
+      {
+        path: "/wc/store/v1/cart/add-item",
+        body: {
+          id: berryLine.id,
+          quantity: 1,
+          variation: [{ attribute: "pa_size", value: "5-ml" }],
+        },
+      },
+    ]);
+  });
+
+  it("changes nothing when the variation lines already match the bag", async () => {
+    const requests = fakeStore({
+      "GET /wc/store/v1/cart": () => ({ body: variationsCart }),
+    });
+
+    await guestQuote(
+      [
+        { productId: `${berryLine.id}?pa_size=10-ml`, quantity: 1 },
+        { productId: String(nudeLine.id), quantity: 2 },
+      ],
+      null,
+    );
+
+    expect(requests.map((request) => request.method)).toEqual(["GET"]);
   });
 });

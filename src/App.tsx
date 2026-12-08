@@ -14,7 +14,7 @@ import {
 import { useCatalog } from "./catalog/useCatalog";
 import { useSession } from "./auth/Session";
 import { accountsEnabled } from "./features";
-import { formatPrice } from "./api/store";
+import { formatPrice, storeApi } from "./api/store";
 import {
   fallbackLandingImages,
   landingImagesFromBoot,
@@ -22,6 +22,14 @@ import {
 } from "./api/landing";
 import type { LandingImage, LandingSlot } from "./api/landing";
 import type { CheckoutOrder, Product } from "./api/store";
+import {
+  bagKey,
+  bagProduct,
+  hasOptions,
+  parseBagKey,
+  variantLabel,
+} from "./api/variants";
+import type { Choices } from "./api/variants";
 import { CheckoutPage, OrderConfirmation } from "./checkout/CheckoutPage";
 import { saveReceipt } from "./checkout/receipt";
 import CollectionPage from "./collection/CollectionPage";
@@ -83,10 +91,11 @@ function App() {
         return {};
       const valid: Record<string, number> = {};
       for (const [id, quantity] of Object.entries(saved)) {
-        // WooCommerce product IDs are positive integers as strings (§6).
-        // UUIDs saved by the old backend no longer name a product, so drop them.
+        // Bag keys: WooCommerce product or variation IDs as strings (§6), with
+        // a variation's "Any" choices (src/api/variants.ts). UUIDs saved by
+        // the old backend no longer name a product, so drop them.
         if (
-          /^[1-9][0-9]{0,19}$/.test(id) &&
+          parseBagKey(id) &&
           typeof quantity === "number" &&
           Number.isInteger(quantity) &&
           quantity > 0 &&
@@ -101,6 +110,11 @@ function App() {
   });
   const [notice, setNotice] = useState("");
   const [pageProduct, setPageProduct] = useState<Product | null>(null);
+  // Variations the visitor has met (added, or restored with the bag): the
+  // catalog lists only their products.
+  const [variants, setVariants] = useState<Map<string, Product>>(
+    () => new Map(),
+  );
   const dialogRef = useRef<HTMLDialogElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -110,24 +124,28 @@ function App() {
     products.map((product) => [product.id, product]),
   );
   if (pageProduct) productsById.set(pageProduct.id, pageProduct);
-  const bagProducts = Object.keys(bag)
-    .map((id) => productsById.get(id))
-    .filter((product): product is Product => Boolean(product));
-  const subtotalCurrency = bagProducts[0]?.currency;
+  for (const [id, variant] of variants) productsById.set(id, variant);
+  const bagLines = Object.keys(bag).flatMap((key) => {
+    const product = bagProduct(key, productsById);
+    if (!product) return [];
+    const any = parseBagKey(key)?.any ?? {};
+    return [{ key, product, options: variantLabel(product, any) }];
+  });
+  const subtotalCurrency = bagLines[0]?.product.currency;
   const bagSubtotal =
     subtotalCurrency &&
-    bagProducts.length === Object.keys(bag).length &&
-    bagProducts.every(
-      (product) =>
+    bagLines.length === Object.keys(bag).length &&
+    bagLines.every(
+      ({ product }) =>
         product.currency === subtotalCurrency &&
         Number.isFinite(Number(product.price)) &&
         Number(product.price) >= 0,
     )
       ? formatPrice({
           price: (
-            bagProducts.reduce(
-              (sum, product) =>
-                sum + Math.round(Number(product.price) * 100) * bag[product.id],
+            bagLines.reduce(
+              (sum, { key, product }) =>
+                sum + Math.round(Number(product.price) * 100) * bag[key],
               0,
             ) / 100
           ).toFixed(2),
@@ -185,6 +203,41 @@ function App() {
     );
     return () => window.cancelAnimationFrame(frame);
   }, [path]);
+
+  // A bag restored from storage may hold variations the catalog does not list:
+  // load them once the catalog is in.
+  const unknownBagIds = loading
+    ? ""
+    : [
+        ...new Set(
+          Object.keys(bag)
+            .map((key) => parseBagKey(key)?.id)
+            .filter(
+              (id): id is string =>
+                !!id &&
+                !products.some((product) => product.id === id) &&
+                !variants.has(id),
+            ),
+        ),
+      ].join(",");
+  useEffect(() => {
+    if (!unknownBagIds) return;
+    const controller = new AbortController();
+    storeApi
+      .variationsById(unknownBagIds.split(","), controller.signal)
+      .then((list) => {
+        if (controller.signal.aborted || !list.length) return;
+        setVariants((current) => {
+          const next = new Map(current);
+          for (const item of list) next.set(item.id, item);
+          return next;
+        });
+      })
+      .catch(() => {
+        // The bag shows what it can; checkout asks the server again.
+      });
+    return () => controller.abort();
+  }, [unknownBagIds]);
 
   useEffect(() => {
     try {
@@ -259,16 +312,29 @@ function App() {
     setSearchOpen(false);
     setQuery("");
   }
-  function addToBag(product: Product) {
+  /** A simple product, or a variation with its "Any" choices. */
+  function addToBag(product: Product, any: Choices = {}) {
+    // A variable product is bought as one of its variations: choose first.
+    if (hasOptions(product)) {
+      const path = `/products/${encodeURIComponent(product.productSlug)}`;
+      window.history.pushState({}, "", path);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.scrollTo(0, 0);
+      return;
+    }
     if (product.stockQuantity === 0) return;
+    const key = bagKey(product.id, any);
+    if (product.parentId) {
+      setVariants((current) => new Map(current).set(product.id, product));
+    }
     setBag((current) => ({
       ...current,
-      [product.id]: Math.min(
-        product.stockQuantity,
-        (current[product.id] ?? 0) + 1,
-      ),
+      [key]: Math.min(product.stockQuantity, (current[key] ?? 0) + 1),
     }));
-    setNotice(`${product.productName} added to your bag`);
+    const options = variantLabel(product, any);
+    setNotice(
+      `${product.productName}${options ? ` (${options})` : ""} added to your bag`,
+    );
     setPanel("bag");
   }
   function changeQuantity(id: string, delta: number) {
@@ -278,7 +344,7 @@ function App() {
         [id]: Math.max(
           0,
           Math.min(
-            products.find((item) => item.id === id)?.stockQuantity ?? 0,
+            bagProduct(id, productsById)?.stockQuantity ?? 0,
             (current[id] ?? 0) + delta,
           ),
         ),
@@ -301,7 +367,7 @@ function App() {
       <CheckoutPage
         bag={bag}
         setBag={setBag}
-        products={products}
+        products={[...products, ...variants.values()]}
         onPlaced={(order) => {
           saveReceipt(order);
           setPlacedOrder(order);
@@ -836,35 +902,42 @@ function App() {
               {bagCount ? (
                 <>
                   <div className="bag-items">
-                    {bagProducts.map((product) => (
-                      <div className="bag-item" key={product.id}>
+                    {bagLines.map(({ key, product, options }) => (
+                      <div className="bag-item" key={key}>
                         <ProductImage
                           src={product.imageUrl}
                           alt={product.productName}
                         />
                         <div>
                           <h3>{product.productName}</h3>
+                          {options && (
+                            <p className="bag-item-options">{options}</p>
+                          )}
                           <p>{formatPrice(product)}</p>
                           <div className="quantity">
                             <button
                               className="icon-button"
-                              aria-label={`Decrease ${product.productName} quantity`}
-                              onClick={() => changeQuantity(product.id, -1)}
+                              aria-label={`Decrease ${product.productName}${options ? ` (${options})` : ""} quantity`}
+                              onClick={() => changeQuantity(key, -1)}
                             >
                               <Minus size={15} />
                             </button>
                             <QuantityInput
-                              productName={product.productName}
-                              quantity={bag[product.id]}
+                              productName={
+                                options
+                                  ? `${product.productName} (${options})`
+                                  : product.productName
+                              }
+                              quantity={bag[key]}
                               max={Math.min(100, product.stockQuantity)}
                               onCommit={(quantity) =>
-                                setQuantity(product.id, quantity)
+                                setQuantity(key, quantity)
                               }
                             />
                             <button
                               className="icon-button"
-                              aria-label={`Increase ${product.productName} quantity`}
-                              onClick={() => changeQuantity(product.id, 1)}
+                              aria-label={`Increase ${product.productName}${options ? ` (${options})` : ""} quantity`}
+                              onClick={() => changeQuantity(key, 1)}
                             >
                               <Plus size={15} />
                             </button>

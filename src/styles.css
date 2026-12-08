@@ -814,6 +814,11 @@ input::placeholder {
   font-size: 10px;
   color: var(--color-muted);
 }
+.bag-item p.bag-item-options {
+  margin-top: 4px;
+  color: var(--color-text);
+  font-size: 12px;
+}
 .quantity {
   position: relative;
   display: flex;

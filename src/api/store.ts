@@ -29,6 +29,56 @@ export type Product = {
   stockQuantity: number;
   imageUrl: string | null;
   imageUrls?: string[];
+  /** Variable product: the highest variation price (`price` is the lowest). */
+  maxPrice?: string;
+  /** Variable product: what the shopper chooses, as set up in wp-admin. */
+  options?: ProductOption[];
+  /** Variable product: each variation's value per option key; null = "Any". */
+  variations?: { id: string; values: Record<string, string | null> }[];
+  /** Variable product: option key → value chosen in advance in wp-admin. */
+  defaults?: Record<string, string>;
+  /** Variable product: the one option collection cards show in catalog mode. */
+  catalogOption?: string | null;
+  /** Variation: the variable product it belongs to. */
+  parentId?: string;
+  /** Variation: its value per option; `value: null` is an "Any" option. */
+  choices?: VariantChoice[];
+};
+
+/** How an option's values are drawn (Variation Swatches plugin, wp-admin). */
+export type SwatchType = "color" | "image" | "label" | "select";
+export type SwatchShape =
+  "default" | "square" | "rounded" | "circle" | "custom";
+export type OptionValue = {
+  /** What WooCommerce stores: a term slug, or a product-only value as typed. */
+  value: string;
+  /** The term's name (tooltips). */
+  name: string;
+  /** Text shown for the value (a per-product label, else the name). */
+  label: string;
+  color: string | null;
+  image: string | null;
+};
+export type ProductOption = {
+  /** The attribute key in variation data, e.g. "pa_shade". */
+  key: string;
+  /** Its name, e.g. "Shade"; Store API variations use it too. */
+  name: string;
+  type: SwatchType;
+  shape: SwatchShape;
+  /** Pixel sizes set per attribute; 0 = use the store-wide setting. */
+  size: number;
+  width: number;
+  height: number;
+  values: OptionValue[];
+};
+export type VariantChoice = {
+  key: string;
+  name: string;
+  value: string | null;
+  label: string | null;
+  /** For an "Any" option: the values the shopper may pick. */
+  values: { value: string; label: string }[];
 };
 export type Review = {
   id: string;
@@ -44,8 +94,11 @@ export type Cart = {
 };
 export type OrderQuote = {
   items: {
+    /** The bag key (src/api/variants.ts): product or variation ID. */
     productId: string;
     productName: string;
+    /** A variation's values, e.g. "Rose · 10 ml"; empty for other products. */
+    options?: string;
     quantity: number;
     unitPrice: string;
     subtotal: string;
@@ -87,6 +140,7 @@ export type AccountOrder = {
     subtotal: string;
   }[];
 };
+/** `productId` is a bag key (src/api/variants.ts): a product or variation ID. */
 export type BagItem = { productId: string; quantity: number };
 export type DeliveryArea = "Cairo" | "New Cairo" | "Giza";
 
@@ -154,6 +208,12 @@ export const storeApi = {
     request<CheckoutOrder>("/orders/checkout", { method: "POST", token, body }),
   products: (signal?: AbortSignal) => woo.listProducts(signal),
   product: (slug: string, signal?: AbortSignal) => woo.getProduct(slug, signal),
+  /** A variable product's variations (price, stock and image each). */
+  variations: (productId: string, signal?: AbortSignal) =>
+    woo.listVariations(productId, signal),
+  /** Variations by ID, e.g. those in a bag restored from storage. */
+  variationsById: (ids: string[], signal?: AbortSignal) =>
+    woo.listVariationsById(ids, signal),
   categories: (signal?: AbortSignal) => woo.listCategories(signal),
   login: (email: string, password: string) =>
     request<TokenData>("/auth/login", {
@@ -237,4 +297,15 @@ export function formatPrice(
   } catch {
     return `${product.price} ${product.currency}`;
   }
+}
+
+/** A variable product's price: its range, or "From …" where space is short. */
+export function formatPriceRange(
+  product: Pick<Product, "price" | "currency" | "maxPrice">,
+  style: "range" | "from" = "range",
+): string {
+  if (!product.maxPrice) return formatPrice(product);
+  const low = formatPrice(product);
+  if (style === "from") return `From ${low}`;
+  return `${low} – ${formatPrice({ price: product.maxPrice, currency: product.currency })}`;
 }

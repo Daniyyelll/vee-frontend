@@ -2,7 +2,7 @@
 
 Status: **approved** (decisions D1–D11 accepted 2026-12-04). **Phase 0 passed
 2026-12-04** (see `docs/PHASE0_SPIKE.md` results). **Phase 1 passed 2026-12-05**
-(§12.2). Last updated: 2026-12-05.
+(§12.2). Last updated: 2026-12-08.
 Companion docs: `PRODUCT.md` (brand and product), `DESIGN.md` (visual system),
 `docs/PHASE0_SPIKE.md` (the first validation step).
 
@@ -217,6 +217,7 @@ logs an error plus an admin notice if it is missing.
 | Server cart, coupons, Greater Cairo shipping | Writing reviews (needs accounts, Phase 4) |
 | **Guest** COD checkout + order receipt | Paymob (Phase 5) |
 | Reading reviews (Store API) | Custom "Delivery" role |
+| Variable products with swatches set in wp-admin (CartFlows' Variation Swatches; §12.6 step 3b) | |
 | Landing images and a promo bar from wp-admin (Appearance → Customize, via boot JSON) or bundled fallbacks | Checkout moved further into React if a fallback was used |
 | Order emails over authenticated SMTP | |
 
@@ -238,6 +239,8 @@ wp-admin (or with WooCommerce's CSV importer) and no customers or passwords migr
 | `guestQuote` / `cartQuote` | `/cart` totals + `POST /cart/apply-coupon` + `POST /cart/update-customer` |
 | `guestCheckout` / `checkout` | `POST /wc/store/v1/checkout` |
 | `orderReceipt` | `GET /wc/store/v1/order/{id}?key=&billing_email=` |
+| `variations(productId)` | boot JSON `variations`, else `GET /wc/store/v1/products?type=variation&parent[]=` (step 3b) |
+| `variationsById(ids)` | `GET /wc/store/v1/products?type=variation&include[]=` (a bag restored from storage) |
 | `reviews` | `GET /wc/store/v1/products/reviews?product_id=` |
 | `createReview` / `updateReview` / `deleteReview` | `vee/v1/reviews` (Phase 4, verified owner) |
 | `login` / `logout` / `refresh` / `me` | `vee/v1/session` (Phase 4; `refresh` disappears) |
@@ -365,6 +368,7 @@ vee-frontend/
 | R9 | Hostinger Git deploy replaces the target directory, and hPanel's default target is `public_html` itself | **High if misconfigured** | One deployment into `public_html/wp-content/themes/vee` only; never the default root; backup before the first deploy |
 | R10 | PHP memory below WooCommerce's 256 MB recommendation: fatal errors under load or in cron | Medium | Found in Phase 0 (PHP's default 128M exhausted on WP-CLI). `WP_MEMORY_LIMIT` = 256M; verify the effective value on staging |
 | R11 | A deploy deletes the hashed files that cached pages still name → blank pages until the cache is purged | High after every deploy | Previous build's files kept for one deploy; theme purges the page cache on the first request after a new build (D9) |
+| R12 | A Variation Swatches update changes where it stores swatches → options fall back to text buttons (never a broken checkout) | Low–medium | Vee Core reads the plugin read-only and documents each storage key it uses (`vee-core/swatches.php`); update the plugin on staging first, `test:wp` there (`swatches.test.mjs`) |
 
 ---
 
@@ -903,19 +907,83 @@ brief: a teaser with a hook and an email sign-up; copy and social links placehol
   closed (the check read the option, and an empty answer looked like “off”). Now
   opened and checked from outside: a guest gets `200` on `/` and `/collection`.
 
-**Resume here (next session).** Steps 1–3 are committed on the local branch
-`phase-3-launch-code` (`d820d33`, `fb8048e`, `9639bbb`, `85924a5`), not pushed.
+**Step 3b (2026-12-08): variable products with swatches.** Owner, before step 4: the
+store needs product variations with swatches, **set up freely in CartFlows'
+"Variation Swatches for WooCommerce"** (free, 200k+ sites). Built while the owner
+does step 4; must be on staging before step 6 (catalog entry).
+- **Why a bridge, not just the plugin:** the plugin draws swatches into
+  WooCommerce's own product templates (jQuery), which this storefront never renders
+  (the theme strips its assets anyway, `inc/head.php`). Vee Core
+  (`vee-core/swatches.php`) reads what staff set and hands it to React; the plugin
+  stays the only place staff edit. Read-only: Vee Core never writes plugin data.
+  Plugin storage read (v1.0.15, documented in the file header): attribute type
+  column, term meta `cfvsw_color`/`cfvsw_image`, per-attribute shape/size options,
+  per-product `cfvsw_product_attr_*` meta, settings `cfvsw_global/shop/style`.
+- **Data paths (no new API zone, D3):** Store API **extension data**
+  (`woocommerce_store_api_register_endpoint_data`), so product JSON, boot JSON and
+  tests share one shape: variable product → `extensions.vee.options` (in shop
+  order: key, name, type, shape, size, values with colour/image/label),
+  `defaults`, `catalogOption`; variation → `parent`, `choices`; cart item →
+  `any`. Store-wide settings → boot JSON `swatches`. A product page also embeds
+  its variations (boot JSON `variations`), so options work on first paint.
+- **Verified on the real Store API first:** adding a variable product itself
+  fails (`400 woocommerce_rest_missing_attributes`); adding a **variation by its
+  ID** works, so the bag keeps its shape. An "Any Size" variation needs the size
+  sent with it, and each size becomes **its own cart line**, so a bag key is the
+  variation ID plus its "Any" choices (`61?pa_size=10-ml`, `src/api/variants.ts`);
+  `extensions.vee.any` lets the cart sync tell such lines apart.
+- **What the storefront honours:** type (colour, image, label, select → buttons
+  with *auto convert*, else a drop-down), per-attribute shape and size, per-product
+  overrides (including options made just for one product), tooltips (colours,
+  font size, image preview), border width and colour, label position (none /
+  stacked / inline), sold-out values (blur / blur + cross / hide, or selectable
+  when *disable out of stock* is off), swatches on or off; on collection cards:
+  on/off, position, alignment, limit with "+N more", option names, **catalog mode**
+  (one option; the product's own pick or the store-wide one). Combinations that do
+  not exist are never selectable. Choosing a value toggles it off on a second click
+  (as the plugin does); "Clear selection" resets. A variation's photo leads the
+  gallery. `?attribute_pa_shade=rose` links (WooCommerce's variation permalinks in
+  sitemaps/feeds) open with those values chosen.
+- **Cards:** a variable product's button opens its page (with the values chosen so
+  far in the link) until every option is chosen on the card; then it adds that
+  variation. Variations are fetched on the first swatch click only.
+- **Bag, checkout, order:** lines name the values under the product ("Rose · 10 ml"); a bag
+  restored from storage loads its variations by ID. Checked end to end locally: a
+  COD order with an exact and an "Any" variation recorded *Velvet Lip Tint - Rose,
+  5 ml* and *- Berry, 10 ml* with variation IDs (deleted afterwards, stock put back).
+- **Settings defaults to know:** the plugin's *Label position* default is *None*
+  (no option names) and tooltips need a mouse, so phones would show unnamed rows of
+  colours. SITE_SETTINGS.md tells staff to set **Stacked**.
+- **Not built:** the plugin's filter widgets and shop-page AJAX add-to-cart (React
+  draws both pages). Without the plugin, options still work as text buttons.
+- **Local data:** `wordpress/fixtures/seed-variations.php` (re-runnable) creates
+  Velvet Lip Tint (colour × label, a sold-out combination, an "Any Size"
+  variation) and Glow Balm (image option, a product-only colour option and a
+  per-product override). New fixtures captured from them.
+- **Tests:** `npm test` **330** (+52: bag keys, matching, availability, mappers from
+  fixtures, cart sync of "Any" lines, product page, cards, bag restore, checkout,
+  settings parsing); `test:wp` with the preview key **37/37 + 2 skipped**
+  (new `swatches.test.mjs`: extension on every product, settings embedded and the
+  plugin active, options match Store API variations, variation choices, embedded
+  variations, no plugin assets in the page). Browser: 1280 px and 390 px, product
+  page, cards, bag and checkout; PHP debug log empty.
+
+**Resume here (next session).** Steps 1–3 and 3b are committed on the local branch
+`phase-3-launch-code` (`d820d33`, `fb8048e`, `9639bbb`, `85924a5`, then step 3b), not pushed.
 Remaining, in order (agreed with the owner 2026-12-07):
 
-0. **Steps 1–3 onto staging** (needs nothing new). Owner reviews the commits, merges
-   into `main` and pushes (CI deploys staging). Owner re-runs the setup script with
-   `staging` (STAGING_SETUP.md): it creates the four policy pages staging lacks. Then
+0. **Steps 1–3 and 3b onto staging.** Owner reviews the commits, merges into `main`
+   and pushes (CI deploys staging). Owner re-runs the setup script with `staging`
+   (STAGING_SETUP.md): it creates the four policy pages staging lacks. On staging,
+   install **Variation Swatches for WooCommerce by CartFlows** and set *Label
+   position* to Stacked (STAGING_SETUP.md A10), then make one test variable product
+   with swatches (SITE_SETTINGS.md → Product options and swatches). Then
    `VEE_WP_URL=<staging> npm run test:wp`; Stark reads the result.
    Optional, offered and not yet answered: move WooCommerce → Launch sign-ups higher
    (or a top-level “Vee” menu) and show Cairo time on it instead of UTC (stored
    value stays UTC). Do before the push if the owner says yes.
 1. **Step 4, domain and production** (blocks 5–7). Owner picks and buys the `.com`
-   on Hostinger; new WordPress site; STAGING_SETUP.md Parts A–D with the production
+   on Hostinger; new WordPress site (A10 included: the swatch plugin); STAGING_SETUP.md Parts A–D with the production
    differences (no banner, customer emails on, indexable, `production` script run,
    which turns the holding page on); one Git deploy into `themes/vee` + loader;
    `www` and `http://` → `https://` apex. Stark gives click-by-click steps and replaces
@@ -923,7 +991,8 @@ Remaining, in order (agreed with the owner 2026-12-07):
 2. **Step 5, order email.** Mailbox on the domain (e.g. `orders@`), free SMTP plugin
    set in wp-admin, SPF/DKIM/DMARC. Gate: test order emails customer and admin,
    mail-tester ≥ 9/10, Gmail inbox not spam.
-3. **Step 6, real catalog** (owner, behind the holding page): products, categories,
+3. **Step 6, real catalog** (owner, behind the holding page): products (variable
+   ones with their swatches and a photo per variation), categories,
    real delivery fee and any free-delivery threshold, landing images and promo, and
    **every `[PLACEHOLDER]` in the policy pages replaced** (lawyer: return window,
    Arabic versions, PDPC licence for the launch email).
@@ -934,7 +1003,7 @@ Remaining, in order (agreed with the owner 2026-12-07):
    Gate: one real order placed, delivered, cash collected, marked Completed;
    `test:wp` against production with no preview key.
 
-Waiting on the owner: (a) review and push steps 1–3; (b) the domain (only blocker
+Waiting on the owner: (a) review and push steps 1–3 and 3b; (b) the domain (only blocker
 for step 4); (c) yes/no on the two optional sign-up page fixes. Then Phase 4
 (accounts) and Phase 5 (Paymob).
 
@@ -954,6 +1023,10 @@ for step 4); (c) yes/no on the two optional sign-up page fixes. Then Phase 4
   `/checkout/order-pay/{id}` are 404 for now; Paymob's return URL needs them served to
   React.
 - The catalog requests `per_page=100` with no paging; page it before the 101st product.
+  Same for variations: up to 100 per product (`listVariations`).
+- Variable products (§12.6 step 3b): two options of one product must not share a name
+  (Store API names variation attributes by name). "Any …" variations make one bag
+  line per value chosen, as WooCommerce's cart does.
 - SEO plugin: **Rank Math** (decided). It produced title, Open Graph and Product
   JSON-LD in Phase 0 gate ⑥ without needing Yoast.
 - Category URLs (**decided 2026-12-05**): `/collection/{slug}` (no trailing slash; §12.4). WooCommerce's category

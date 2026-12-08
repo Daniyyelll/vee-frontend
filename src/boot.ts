@@ -7,6 +7,8 @@
 
 export type Boot = {
   product?: unknown;
+  variations?: unknown;
+  swatches?: unknown;
   landing?: unknown;
   promo?: unknown;
   page?: unknown;
@@ -53,6 +55,28 @@ export function takeBootProduct(slug: string): unknown {
   }
   delete data.product;
   return product;
+}
+
+/**
+ * The embedded variations of the product the page was served for, once, if
+ * they belong to the product asked for (`parent` in each).
+ */
+export function takeBootVariations(productId: string): unknown[] | undefined {
+  const data = readBoot();
+  const variations = data.variations;
+  if (
+    !Array.isArray(variations) ||
+    !variations.every(
+      (item) =>
+        !!item &&
+        typeof item === "object" &&
+        String((item as { parent?: unknown }).parent) === productId,
+    )
+  ) {
+    return undefined;
+  }
+  delete data.variations;
+  return variations;
 }
 
 export type Promo = { text: string; link: string | null };

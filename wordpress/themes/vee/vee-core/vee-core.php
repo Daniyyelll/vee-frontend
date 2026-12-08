@@ -62,3 +62,6 @@ add_filter( 'pre_option_woocommerce_coming_soon', fn() => 'no' );
 // "Opening soon": the switch, the preview link and the checkout rule; the launch list.
 require_once __DIR__ . '/holding.php';
 require_once __DIR__ . '/launch-list.php';
+
+// Variation swatches set in wp-admin, handed to the storefront.
+require_once __DIR__ . '/swatches.php';

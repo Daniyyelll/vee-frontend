@@ -72,6 +72,12 @@ you push this change (Stark gives the commands).
   connect.** Just go to **Dashboard**. The script records "skipped". Until that
   happens Rank Math prints no SEO tags at all (we found this on a fresh test site).
 
+- [ ] **A10. Install Variation Swatches.** Plugins → Add New Plugin → search
+  `Variation Swatches` → **Variation Swatches for WooCommerce**, the one **by
+  CartFlows** → **Install Now** → **Activate**. Skip any onboarding it offers. Then
+  WooCommerce → **Variation Swatches** → *Label position* → **Stacked** → Save
+  (docs/SITE_SETTINGS.md → Product options and swatches).
+
 ### Checkpoint A — send Stark
 
 1. The temporary address. Never send the passwords.

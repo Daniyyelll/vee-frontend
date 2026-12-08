@@ -8,7 +8,11 @@ export type WooMoney = {
   currency_minor_unit: number;
 };
 
-export type WooPrices = WooMoney & { price: string };
+export type WooPrices = WooMoney & {
+  price: string;
+  // Variable products: the range of their variations' prices.
+  price_range?: { min_amount: string; max_amount: string } | null;
+};
 
 export type WooAddress = {
   first_name: string;
@@ -42,6 +46,9 @@ export type WooProduct = {
   id: number;
   name: string;
   slug: string;
+  // "simple", "variable", "variation"…; captured before 2026-12-08 without it.
+  type?: string;
+  parent?: number;
   description: string;
   short_description: string;
   prices: WooPrices;
@@ -50,6 +57,23 @@ export type WooProduct = {
   is_in_stock: boolean;
   is_purchasable: boolean;
   add_to_cart: { maximum: number };
+  // Variable products: each variation's value per attribute *name*.
+  variations?: {
+    id: number;
+    attributes: { name: string; value: string | null }[];
+  }[];
+  // Added by Vee Core (vee-core/swatches.php); absent on an older site.
+  extensions?: { vee?: WooVeeProduct | unknown[] };
+};
+
+// Vee Core's `extensions.vee`: options for a variable product, choices for a
+// variation, an empty array for anything else.
+export type WooVeeProduct = {
+  options?: unknown;
+  defaults?: unknown;
+  catalogOption?: unknown;
+  parent?: unknown;
+  choices?: unknown;
 };
 
 // GET /cart. A cart item's `id` is the product ID; its `key` identifies the
@@ -61,6 +85,10 @@ export type WooCartItem = {
   quantity: number;
   prices: WooPrices;
   totals: WooMoney & { line_subtotal: string };
+  // A variation's values as labels ("Shade": "Rose").
+  variation?: { attribute: string; value: string }[];
+  // Vee Core: values chosen for the variation's "Any" options, as slugs.
+  extensions?: { vee?: { any?: unknown } };
 };
 
 export type WooCart = {

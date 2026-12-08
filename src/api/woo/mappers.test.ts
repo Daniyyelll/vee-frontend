@@ -4,6 +4,10 @@ import cartFixture from "../../../wordpress/fixtures/store-cart-giza.json";
 import receiptFixture from "../../../wordpress/fixtures/store-order-receipt.json";
 import productFixture from "../../../wordpress/fixtures/store-product.json";
 import reviewsFixture from "../../../wordpress/fixtures/store-reviews-lip-balm.json";
+import variableFixture from "../../../wordpress/fixtures/store-product-variable.json";
+import variableLocalFixture from "../../../wordpress/fixtures/store-product-variable-local.json";
+import variationAnyFixture from "../../../wordpress/fixtures/store-variation-any.json";
+import variationsCartFixture from "../../../wordpress/fixtures/store-cart-variations.json";
 import { SERVICE_AREA_MESSAGE } from "./delivery";
 import {
   mapCategory,
@@ -338,5 +342,170 @@ describe("mapReview", () => {
     });
 
     expect(mapped.createdAt).toBe("2026-12-05T01:00:00+00:00");
+  });
+});
+
+describe("variable products (Vee Core extensions.vee)", () => {
+  // Captured from wordpress/fixtures/seed-variations.php; the type annotations
+  // make tsc check the fixtures against the Woo types.
+  const tintRaw: WooProduct = variableFixture;
+  const glowRaw: WooProduct = variableLocalFixture;
+  const berryRaw: WooProduct = variationAnyFixture;
+
+  it("maps options in shop order, with swatch data and wp-admin's defaults", () => {
+    const tint = mapProduct(tintRaw);
+
+    expect(tint.price).toBe("150.00");
+    expect(tint.maxPrice).toBe("250.00");
+    expect(tint.defaults).toEqual({ pa_shade: "nude" });
+    expect(tint.catalogOption).toBeNull();
+    expect(tint.options).toEqual([
+      {
+        key: "pa_shade",
+        name: "Shade",
+        type: "color",
+        shape: "circle",
+        size: 32,
+        width: 0,
+        height: 0,
+        values: [
+          {
+            value: "berry",
+            name: "Berry",
+            label: "Berry",
+            color: "#7b2340",
+            image: null,
+          },
+          {
+            value: "nude",
+            name: "Nude",
+            label: "Nude",
+            color: "#d9a58b",
+            image: null,
+          },
+          {
+            value: "rose",
+            name: "Rose",
+            label: "Rose",
+            color: "#c45a6a",
+            image: null,
+          },
+        ],
+      },
+      expect.objectContaining({ key: "pa_size", type: "label" }),
+    ]);
+  });
+
+  it("keys each variation's values by option key; Any is null", () => {
+    const tint = mapProduct(tintRaw);
+
+    expect(tint.variations).toHaveLength(5);
+    expect(tint.variations).toContainEqual({
+      id: expect.any(String),
+      values: { pa_shade: "berry", pa_size: null },
+    });
+    expect(tint.variations).toContainEqual({
+      id: expect.any(String),
+      values: { pa_shade: "rose", pa_size: "10-ml" },
+    });
+  });
+
+  it("maps a product-only option and the product's own swatch overrides", () => {
+    const glow = mapProduct(glowRaw);
+    const [finish, scent] = glow.options!;
+
+    expect(finish).toMatchObject({ key: "pa_finish", type: "image" });
+    expect(finish.values.every((item) => item.image?.startsWith("http"))).toBe(
+      true,
+    );
+    expect(scent).toMatchObject({ key: "scent", type: "color" });
+    expect(scent.values).toEqual([
+      {
+        value: "Vanilla",
+        name: "Vanilla",
+        label: "Vanilla",
+        color: "#f3e5ab",
+        image: null,
+      },
+      {
+        value: "Rose Petal",
+        name: "Rose Petal",
+        label: "Rose Petal",
+        color: "#e8a0b0",
+        image: null,
+      },
+    ]);
+    expect(glow.variations![0].values).toEqual({
+      pa_finish: "matte",
+      scent: "Vanilla",
+    });
+  });
+
+  it("maps a variation: its product and its choices, Any left open", () => {
+    const berry = mapProduct(berryRaw);
+
+    expect(berry.parentId).toBe(String(tintRaw.id));
+    expect(berry.price).toBe("160.00");
+    expect(berry.stockQuantity).toBe(4);
+    expect(berry.choices).toEqual([
+      {
+        key: "pa_shade",
+        name: "Shade",
+        value: "berry",
+        label: "Berry",
+        values: [],
+      },
+      {
+        key: "pa_size",
+        name: "Size",
+        value: null,
+        label: null,
+        values: [
+          { value: "10-ml", label: "10 ml" },
+          { value: "5-ml", label: "5 ml" },
+        ],
+      },
+    ]);
+  });
+
+  it("refuses swatch colours and images that are not plain values", () => {
+    const hostile = structuredClone(tintRaw) as WooProduct & {
+      extensions: { vee: { options: { values: Record<string, unknown>[] }[] } };
+    };
+    const [rose] = hostile.extensions.vee.options[0].values;
+    rose.color = "red;background:url(javascript:alert(1))";
+    hostile.extensions.vee.options[0].values[1].color = "url(x)";
+    hostile.extensions.vee.options[0].values[2].image = "javascript:alert(1)";
+
+    const values = mapProduct(hostile).options![0].values;
+    expect(values.map((item) => item.color)).toEqual([null, null, "#c45a6a"]);
+    expect(values[2].image).toBeNull();
+  });
+
+  it("still maps a variable product from a site without Vee Core's data", () => {
+    const bare = mapProduct({ ...tintRaw, extensions: {} });
+
+    expect(bare.options).toEqual([]);
+    expect(bare.variations?.[0].values).toEqual({});
+  });
+
+  it("names cart lines by bag key and lists their values", () => {
+    const cart: WooCart = {
+      ...cartFixture,
+      items: variationsCartFixture.items,
+    };
+
+    expect(mapQuote(cart).items).toEqual([
+      expect.objectContaining({
+        productId: `${berryRaw.id}?pa_size=10-ml`,
+        productName: "Velvet Lip Tint",
+        options: "Berry · 10 ml",
+      }),
+      expect.objectContaining({
+        productId: String(variationsCartFixture.items[1].id),
+        options: "Nude · 5 ml",
+        quantity: 2,
+      }),
+    ]);
   });
 });

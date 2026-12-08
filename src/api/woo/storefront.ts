@@ -12,11 +12,13 @@ import type {
   Product,
   Review,
 } from "../store";
-import { takeBootProduct } from "../../boot";
+import { takeBootProduct, takeBootVariations } from "../../boot";
+import { bagKey, parseBagKey } from "../variants";
 import { toWooError, WooApiError, wooBatch, wooRequest } from "./client";
 import type { WooSubRequest } from "./client";
 import { deliveryAreaAddress } from "./delivery";
 import {
+  cartItemAny,
   mapCategory,
   mapProduct,
   mapQuote,
@@ -69,6 +71,44 @@ export async function getProduct(
   }
   const path = `${STORE}/products/${encodeURIComponent(slug)}`;
   return mapProduct(await wooRequest<WooProduct>(path, { signal }));
+}
+
+/** A variable product's variations: price, stock and image each. */
+export async function listVariations(
+  productId: string,
+  signal?: AbortSignal,
+): Promise<Product[]> {
+  const booted = takeBootVariations(productId);
+  if (booted) {
+    try {
+      return (booted as WooProduct[]).map(mapProduct);
+    } catch {
+      // Not the Store API shape after all: fetch them.
+    }
+  }
+  const query = new URLSearchParams({
+    type: "variation",
+    "parent[]": productId,
+    per_page: "100",
+  });
+  const raw = await wooRequest<WooProduct[]>(`${STORE}/products?${query}`, {
+    signal,
+  });
+  return raw.map(mapProduct);
+}
+
+/** Variations by ID (a bag restored from storage); unknown IDs are left out. */
+export async function listVariationsById(
+  ids: string[],
+  signal?: AbortSignal,
+): Promise<Product[]> {
+  if (!ids.length) return [];
+  const query = new URLSearchParams({ type: "variation", per_page: "100" });
+  for (const id of ids.slice(0, 100)) query.append("include[]", id);
+  const raw = await wooRequest<WooProduct[]>(`${STORE}/products?${query}`, {
+    signal,
+  });
+  return raw.map(mapProduct);
 }
 
 export async function listCategories(
@@ -215,9 +255,12 @@ async function applyBag(
   const cart = await wooRequest<WooCart>(`${STORE}/cart`);
   const wanted = new Map(items.map((item) => [item.productId, item.quantity]));
   const requests: WooSubRequest[] = [];
+  // A line's bag key: its product or variation ID plus any "Any" choices.
+  const lineKey = (line: WooCart["items"][number]) =>
+    bagKey(String(line.id), cartItemAny(line));
 
   for (const line of cart.items) {
-    if (!wanted.has(String(line.id))) {
+    if (!wanted.has(lineKey(line))) {
       requests.push({
         path: `${STORE}/cart/remove-item`,
         body: { key: line.key },
@@ -225,7 +268,7 @@ async function applyBag(
     }
   }
   for (const line of cart.items) {
-    const quantity = wanted.get(String(line.id));
+    const quantity = wanted.get(lineKey(line));
     if (quantity !== undefined && quantity !== line.quantity) {
       requests.push({
         path: `${STORE}/cart/update-item`,
@@ -233,14 +276,22 @@ async function applyBag(
       });
     }
   }
-  const present = new Set(cart.items.map((line) => String(line.id)));
+  const present = new Set(cart.items.map(lineKey));
   for (const item of items) {
-    if (!present.has(item.productId)) {
-      requests.push({
-        path: `${STORE}/cart/add-item`,
-        body: { id: Number(item.productId), quantity: item.quantity },
-      });
-    }
+    const parsed = parseBagKey(item.productId);
+    if (!parsed || present.has(item.productId)) continue;
+    const variation = Object.entries(parsed.any).map(([attribute, value]) => ({
+      attribute,
+      value,
+    }));
+    requests.push({
+      path: `${STORE}/cart/add-item`,
+      body: {
+        id: Number(parsed.id),
+        quantity: item.quantity,
+        ...(variation.length ? { variation } : {}),
+      },
+    });
   }
 
   // WooCommerce stores coupon codes in lower case.

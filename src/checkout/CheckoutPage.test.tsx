@@ -427,3 +427,64 @@ it("links the terms, returns and privacy pages where the order is placed", async
     [...footer.querySelectorAll("a")].map((link) => link.getAttribute("href")),
   ).toEqual(["/delivery", "/returns", "/terms", "/privacy-policy"]);
 });
+
+it("names a variation's options on its checkout line", async () => {
+  const variant: Product = {
+    ...product,
+    id: "61",
+    productName: "Velvet Lip Tint",
+    price: "160.00",
+    parentId: "47",
+    choices: [
+      {
+        key: "pa_shade",
+        name: "Shade",
+        value: "berry",
+        label: "Berry",
+        values: [],
+      },
+      {
+        key: "pa_size",
+        name: "Size",
+        value: null,
+        label: null,
+        values: [{ value: "10-ml", label: "10 ml" }],
+      },
+    ],
+  };
+  const key = "61?pa_size=10-ml";
+  vi.spyOn(storeApi, "guestQuote").mockResolvedValue({
+    ...quote,
+    items: [
+      {
+        productId: key,
+        productName: "Velvet Lip Tint",
+        options: "Berry · 10 ml",
+        quantity: 1,
+        unitPrice: "160.00",
+        subtotal: "160.00",
+      },
+    ],
+  });
+  render(
+    <SessionProvider>
+      <CheckoutPage
+        bag={{ [key]: 1 }}
+        setBag={vi.fn()}
+        products={[variant]}
+        onPlaced={vi.fn()}
+      />
+    </SessionProvider>,
+  );
+
+  // Before the quote arrives, the bag itself names the options.
+  expect(screen.getByText("Berry · 10 ml")).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("textbox", {
+        name: "Velvet Lip Tint (Berry · 10 ml) quantity",
+      }),
+    ).toBeTruthy(),
+  );
+  expect(screen.getByText("Berry · 10 ml")).toBeTruthy();
+});

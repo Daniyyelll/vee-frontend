@@ -36,7 +36,7 @@ use the wp-admin path (or hPanel's WP-CLI over SSH).
 | Order confirmation page | Published page, slug **`order-confirmation`** (empty content) | Pages → Add New | `wp post create --post_type=page --post_status=publish --post_title='Order confirmation' --post_name=order-confirmation` | `/order-confirmation` is a 404 after every order | serves the collection and confirmation pages |
 | Policy pages | Published pages, slugs **`privacy-policy`**, **`terms`**, **`delivery`**, **`returns`**. The script creates missing ones from the drafts in `themes/vee/setup/policy-drafts.php` and never changes an existing one (except WordPress's untouched "Suggested text:" privacy guide). Also: Settings → Privacy → privacy page = `privacy-policy`; WooCommerce → Settings → Advanced → Terms and conditions = `terms` | Pages → Add New | (script) | That page is a 404, and its footer link is broken | serves each policy page with its text in the boot JSON |
 | Holding page switch | Option `vee_holding_page`: production **on from its first script run** (only when never set, so a re-run never closes an open store); staging and local off. Launch day: untick | Appearance → Customize → **Vee opening soon** → Show the holding page | `wp option update vee_holding_page 1` (or `''` to open) | Guests see the store before launch, or "Opening soon" after it | holding.test.mjs (both states) |
-| Plugins | WooCommerce, Rank Math SEO | Plugins | `wp plugin install woocommerce seo-by-rank-math --activate` | No store / no SEO `<head>` | serves product pages (og:title) |
+| Plugins | WooCommerce, Rank Math SEO, **Variation Swatches for WooCommerce by CartFlows** | Plugins | `wp plugin install woocommerce seo-by-rank-math variation-swatches-woo --activate` | No store / no SEO `<head>` / options show as plain text buttons | serves product pages (og:title); embeds the swatch settings in the page |
 | PHP memory | `WP_MEMORY_LIMIT` ≥ 256M | WooCommerce → Status → WP memory limit | `wp eval 'echo WP_MEMORY_LIMIT;'` | Fatal errors under load or in cron (R10) | manual |
 | Site title and tagline | **Vee** / **A moment, just for you.** | Settings → General | `wp option update blogname Vee` and `wp option update blogdescription 'A moment, just for you.'` | Titles say "WordPress" or end in a stray separator | titles pages the way React does |
 | Shop page title | **The collection** | Pages → Shop → Title | `wp post update $(wp option get woocommerce_shop_page_id) --post_title='The collection'` | `/collection` is titled "Shop" | manual |
@@ -54,6 +54,29 @@ slug of a policy page, in wp-admin.
 Rank Math caches sitemaps as files (`wp-content/uploads/rank-math/`). Saving its settings
 in wp-admin clears them; after changing options another way, run
 `wp eval '\RankMath\Sitemap\Cache::invalidate_storage();'`.
+
+## Product options and swatches (variable products)
+
+Staff set these up in **CartFlows' Variation Swatches** plugin; Vee Core passes them
+to the storefront (ARCHITECTURE.md §12.6 step 3b). Nothing here needs code.
+
+| What | Where in wp-admin |
+|---|---|
+| An option shared by products (Shade, Size, Finish) and how it looks: **Type** Color / Image / Label / Select, **Shape** and **Size** | Products → **Attributes** → add or Edit |
+| Each value's colour or image (Rose → `#c45a6a`) | Products → Attributes → **Configure terms** → Edit the value |
+| Order of the values | Products → Attributes → Configure terms → drag, or the attribute's *Default sort order* |
+| A product's options and variations (price, stock, **photo** per variation) | Product → Product data **Variable product** → Attributes (tick *Used for variations*) → Variations → *Generate variations* |
+| This product only: other colours, images or labels, or swatches for an option made just for it | Product → Product data → **Swatches** tab |
+| Store-wide look: sizes, corners, border, tooltip, sold-out style, **Label position**, swatches on collection cards (position, alignment, limit, catalog mode) | WooCommerce → **Variation Swatches** |
+
+- **Label position: set it to *Stacked*.** The plugin's default (*None*) hides the
+  option names, and tooltips need a mouse, so a phone shows unnamed rows of colours.
+- Give each variation its own photo: choosing it shows that photo first.
+- Prefer *Generate variations* (one variation per combination). An "Any Size"
+  variation works, but each size a shopper picks is a separate bag line.
+- Two options of one product must not share a name.
+- Not used by this storefront: the plugin's filter widgets and its own
+  add-to-cart on shop pages (React draws both pages).
 
 ## Content, edited any time
 

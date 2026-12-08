@@ -5,6 +5,11 @@ import { fallbackLandingImages } from "./api/landing";
 import { storeApi } from "./api/store";
 import App from "./App";
 import { resetBoot } from "./boot";
+import { mapProduct } from "./api/woo/mappers";
+import type { WooProduct } from "./api/woo/types";
+import variableFixture from "../wordpress/fixtures/store-product-variable.json";
+import variationAnyFixture from "../wordpress/fixtures/store-variation-any.json";
+import variationsFixture from "../wordpress/fixtures/store-variations.json";
 
 // WooCommerce product IDs are integers, exposed as strings (ARCHITECTURE.md §6).
 const productId = "12";
@@ -431,4 +436,56 @@ it("links every policy page from the footer", () => {
     ["Terms of sale", "/terms"],
     ["Privacy policy", "/privacy-policy"],
   ]);
+});
+
+it("restores a variation's bag line and names its options", async () => {
+  const berry = mapProduct(variationAnyFixture as WooProduct);
+  const key = `${berry.id}?pa_size=10-ml`;
+  localStorage.setItem("vee-bag", JSON.stringify({ [key]: 2 }));
+  const byId = vi.spyOn(storeApi, "variationsById").mockResolvedValue([berry]);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Open bag, 2 items" }));
+
+  expect(await screen.findByText("Berry · 10 ml")).toBeTruthy();
+  expect(byId).toHaveBeenCalledWith([berry.id], expect.any(AbortSignal));
+  expect(
+    screen.getByRole("textbox", {
+      name: "Velvet Lip Tint (Berry · 10 ml) quantity",
+    }),
+  ).toHaveProperty("value", "2");
+  expect(
+    screen.getByText("Estimated items subtotal").parentElement?.textContent,
+  ).toContain("320.00");
+  await user.click(
+    screen.getByRole("button", {
+      name: "Increase Velvet Lip Tint (Berry · 10 ml) quantity",
+    }),
+  );
+  expect(JSON.parse(localStorage.getItem("vee-bag")!)).toEqual({ [key]: 3 });
+});
+
+it("adds the chosen variation from its product page", async () => {
+  window.history.replaceState({}, "", "/products/velvet-lip-tint");
+  const tint = mapProduct(variableFixture as WooProduct);
+  const variations = (variationsFixture as WooProduct[]).map(mapProduct);
+  vi.spyOn(storeApi, "product").mockResolvedValue(tint);
+  vi.spyOn(storeApi, "variations").mockResolvedValue(variations);
+  vi.spyOn(storeApi, "reviews").mockResolvedValue([]);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(await screen.findByRole("radio", { name: "Berry" }));
+  await user.click(screen.getByRole("radio", { name: "10 ml" }));
+  await user.click(screen.getByRole("button", { name: "Add to bag" }));
+
+  expect(screen.getByRole("dialog").classList.contains("bag-dialog")).toBe(
+    true,
+  );
+  expect(screen.getByText("Berry · 10 ml")).toBeTruthy();
+  const berry = variations.find((item) => item.price === "160.00")!;
+  expect(JSON.parse(localStorage.getItem("vee-bag")!)).toEqual({
+    [`${berry.id}?pa_size=10-ml`]: 1,
+  });
 });

@@ -97,6 +97,20 @@
   color: var(--color-primary);
 }
 
+/* A variable product still waiting for the shopper's choices. */
+.product-page-stock.pending {
+  color: var(--color-muted);
+}
+
+.product-page-stock.pending::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.option-picker + .option-clear {
+  margin-top: 12px;
+}
+
 .product-page-add {
   display: flex;
   width: min(100%, 360px);

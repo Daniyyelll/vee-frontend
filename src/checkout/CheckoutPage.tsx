@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { ApiError, messageOf } from "../api/client";
 import { formatPrice, storeApi } from "../api/store";
+import { bagProduct, parseBagKey, variantLabel } from "../api/variants";
 import type {
   BagItem,
   CheckoutOrder,
@@ -186,7 +187,7 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
 
   function changeGuestQuantity(productId: string, delta: number) {
     setQuote(null);
-    const stock = products.find((item) => item.id === productId)?.stockQuantity;
+    const stock = bagProduct(productId, products)?.stockQuantity;
     setBag((current) => {
       const next = { ...current };
       const quantity = Math.max(
@@ -284,15 +285,18 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
 
   const rows =
     quote?.items ??
-    bagItems.map((item) => ({
-      ...item,
-      productName:
-        products.find((product) => product.id === item.productId)
-          ?.productName ?? "Product",
-      unitPrice:
-        products.find((product) => product.id === item.productId)?.price ?? "0",
-      subtotal: "0",
-    }));
+    bagItems.map((item) => {
+      const product = bagProduct(item.productId, products);
+      return {
+        ...item,
+        productName: product?.productName ?? "Product",
+        options: product
+          ? variantLabel(product, parseBagKey(item.productId)?.any)
+          : "",
+        unitPrice: product?.price ?? "0",
+        subtotal: "0",
+      };
+    });
   const empty =
     !quoting &&
     !quote &&
@@ -655,9 +659,11 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
               <>
                 <div className="checkout-items" aria-live="polite">
                   {rows.map((item) => {
-                    const product = products.find(
-                      (entry) => entry.id === item.productId,
-                    );
+                    const product = bagProduct(item.productId, products);
+                    // "Velvet Lip Tint (Rose · 10 ml)" for buttons and inputs.
+                    const fullName = item.options
+                      ? `${item.productName} (${item.options})`
+                      : item.productName;
                     return (
                       <div className="checkout-item" key={item.productId}>
                         <div className="checkout-item-image">
@@ -668,6 +674,11 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
                         </div>
                         <div className="checkout-item-copy">
                           <strong>{item.productName}</strong>
+                          {item.options && (
+                            <span className="checkout-item-options">
+                              {item.options}
+                            </span>
+                          )}
                           <span>
                             {quote
                               ? money(item.unitPrice, quote.currency)
@@ -678,7 +689,7 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
                           <div className="checkout-quantity">
                             <button
                               type="button"
-                              aria-label={`Decrease ${item.productName} quantity`}
+                              aria-label={`Decrease ${fullName} quantity`}
                               disabled={itemBusy || quoting}
                               onClick={() =>
                                 account
@@ -692,7 +703,7 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
                               <Minus size={13} />
                             </button>
                             <QuantityInput
-                              productName={item.productName}
+                              productName={fullName}
                               quantity={item.quantity}
                               max={Math.min(100, product?.stockQuantity ?? 100)}
                               disabled={itemBusy || quoting}
@@ -707,7 +718,7 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
                             />
                             <button
                               type="button"
-                              aria-label={`Increase ${item.productName} quantity`}
+                              aria-label={`Increase ${fullName} quantity`}
                               disabled={
                                 itemBusy ||
                                 quoting ||
