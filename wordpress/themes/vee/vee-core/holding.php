@@ -78,15 +78,32 @@ add_action(
 	1
 );
 
+/** REST routes an anonymous visitor may use while the store is closed. */
+const VEE_CLOSED_REST_ROUTES = '#^/vee/v1/launch-signups/?$#';
+
 /*
- * While the store is closed, only staff and preview visitors can place an order.
- * The storefront hides the store from guests, but the Store API is public, so a bot
- * could otherwise order through it directly. Cart routes stay open (harmless).
+ * While the store is closed, the REST API answers anonymous visitors only the launch
+ * list sign-up. The storefront hides the store from guests, but the Store API and
+ * WordPress's own REST API are public: without this, anyone could read the catalog,
+ * prices and product photos (/wc/store/v1/products, /wp/v2/product, /wp/v2/media,
+ * /wp/v2/search) or order through the Store API before launch. An allow-list, so a
+ * plugin's new public route cannot slip through either.
+ *
+ * Staff and preview visitors are not affected (vee_sees_store). Logged-in users
+ * (wp-admin sends a REST nonce, so WordPress knows them) keep the REST API, which
+ * the block editor needs; only ordering stays closed to them unless they are staff.
+ * Requests without that nonce run as anonymous, even from a logged-in browser.
  */
 add_filter(
 	'rest_pre_dispatch',
 	function ( $result, $server, WP_REST_Request $request ) {
-		if ( null !== $result || 'POST' !== $request->get_method() || vee_sees_store() ) {
+		if ( null !== $result || vee_sees_store() ) {
+			return $result;
+		}
+		if ( 0 === get_current_user_id() && ! preg_match( VEE_CLOSED_REST_ROUTES, $request->get_route() ) ) {
+			return new WP_Error( 'vee_store_closed', 'Vee is not open yet.', array( 'status' => 503 ) );
+		}
+		if ( 'POST' !== $request->get_method() ) {
 			return $result;
 		}
 		$paths = array( $request->get_route() );

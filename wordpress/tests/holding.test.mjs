@@ -162,6 +162,36 @@ describe("holding page (store closed)", () => {
     const page = await guest("/", { headers: { Cookie: "vee_preview=nope" } });
     assert.equal(page.status, 503);
   });
+
+  it("answers guests no catalog data through any REST route", async (t) => {
+    if (!whenClosed(t)) return;
+    for (const path of [
+      "/wp-json/wc/store/v1/products",
+      "/wp-json/wc/store/v1/products/categories",
+      "/wp-json/wc/store/v1/cart",
+      // The unversioned alias and the query-string form reach the same code.
+      "/wp-json/wc/store/products",
+      "/?rest_route=/wc/store/v1/products",
+      // WordPress's own REST API lists products, their categories and photos.
+      "/wp-json/wp/v2/product",
+      "/wp-json/wp/v2/product_cat",
+      "/wp-json/wp/v2/media",
+      "/wp-json/wp/v2/search?search=a",
+      "/wp-json/",
+    ]) {
+      const response = await guest(path);
+      assert.equal(response.status, 503, path);
+      assert.equal((await response.json()).code, "vee_store_closed", path);
+    }
+  });
+
+  it("still answers preview visitors through the Store API", async (t) => {
+    if (!whenClosed(t) || !previewKey) return t.skip("needs VEE_PREVIEW_KEY");
+    const response = await guest("/wp-json/wc/store/v1/products", {
+      headers: { Cookie: `vee_preview=${previewKey}` },
+    });
+    assert.equal(response.status, 200);
+  });
 });
 
 describe("launch list sign-up", () => {

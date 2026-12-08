@@ -117,7 +117,7 @@ WooCommerce 4.1.17.
 
 | Zone | Purpose | Browser may call? |
 |---|---|---|
-| `/wp-json/wc/store/v1/*` (Store API) | Catalog, cart, coupons, shipping rates, checkout, order receipt | ✅ public by design |
+| `/wp-json/wc/store/v1/*` (Store API) | Catalog, cart, coupons, shipping rates, checkout, order receipt | ✅ public by design (while the holding page is on: staff and preview visitors only, §12.6) |
 | `/wp-json/vee/v1/*` (`vee-core`) | Launch list sign-up while the holding page is on (Phase 3, guest, no nonce: §12.6 step 3); accounts, my orders, review writes (Phase 4). Landing images, the promo, policy pages and the holding page need no route: boot JSON (§12.4, §12.6) | ✅ cookie + nonce (Phase 4) |
 | `/wp-json/wc/v3/*` (admin REST) | — | ❌ never; no consumer keys anywhere in the bundle |
 
@@ -980,9 +980,20 @@ alone in the holding frame (`src/Entry.tsx`, `ClosedPolicyPage`) and `navigateTo
 never navigates in-app while closed, so every link goes back to the server and gets
 the holding page. Tests: `holding.test.mjs` (boot keys, `no-store`, preview still open),
 `src/Entry.test.tsx`; repro re-run as a guest in the browser: holding page, no Store
-API request. Not changed: Store API **reads** stay public while closed (cart routes
-too; only checkout is refused), so the catalog is still visible to anyone calling
-`/wp-json/wc/store/v1/products` directly.
+API request.
+
+**Then (owner: yes): no REST answers for guests while closed.** Probed as a guest with
+the store closed: the catalog, prices and photos were readable at
+`/wc/store/v1/products` (also `/wc/store/products` and `?rest_route=`),
+`/wp/v2/product`, `/wp/v2/product_cat`, `/wp/v2/media` and `/wp/v2/search`. Now
+`vee-core/holding.php` answers every REST route `503 vee_store_closed` to anonymous
+visitors while closed, except an allow-list (`/vee/v1/launch-signups`). Staff and
+preview visitors are unaffected; logged-in users keep the REST API (wp-admin's block
+editor needs it; checked with an editor account through WP-CLI), only ordering stays
+staff-only. `holding.test.mjs`: 10 routes 503 for a guest, the Store API still 200
+with the preview key; `test:wp` 39/39 + 2 skipped. Still public while closed: the
+Rank Math sitemap (`/product-sitemap.xml` lists product URLs, which answer 503); left
+as is, since crawlers then come back after launch.
 
 **Resume here (next session).** Steps 1–3 and 3b are committed on the local branch
 `phase-3-launch-code` (`d820d33`, `fb8048e`, `9639bbb`, `85924a5`; step 3b `186f0da`), not pushed.
