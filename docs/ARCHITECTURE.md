@@ -6,9 +6,9 @@ Status: **approved** (decisions D1–D11 accepted 2026-12-04). **Phase 0 passed
 Companion docs: `PRODUCT.md` (brand and product), `DESIGN.md` (visual system),
 `docs/PHASE0_SPIKE.md` (the first validation step).
 
-Production domain: **not chosen yet** (a `.com` is the aim; decided 2026-12-05).
-`veebeauty.store` below is a placeholder for it. Code and theme stay domain-agnostic
-(`home_url()`, relative paths), so the choice only blocks Phase 3.
+Production domain: **`veeglows.com`** (registered on Hostinger 2026-12-08; canonical
+host `https://veeglows.com`, `www` → apex). Code and theme stay domain-agnostic
+(`home_url()`, relative paths); only docs name it.
 
 ---
 
@@ -49,7 +49,7 @@ WooCommerce 4.1.17.
    orders are computed server-side. React displays them and never computes a total it
    then trusts.
 2. **One origin.** Storefront, Store API, custom endpoints and wp-admin all live on
-   `veebeauty.store`, so sessions are plain HttpOnly cookies with no CORS and no tokens
+   `veeglows.com`, so sessions are plain HttpOnly cookies with no CORS and no tokens
    in JavaScript.
 3. **One seam in the frontend.** Only `src/api/` knows WooCommerce exists. Components
    keep consuming Vee's own types (`Product`, `Cart`, `OrderQuote`, …).
@@ -65,7 +65,7 @@ WooCommerce 4.1.17.
 ## 2. System overview
 
 ```
-                     https://veebeauty.store  (one WordPress site, Hostinger Unlimited)
+                     https://veeglows.com  (one WordPress site, Hostinger Unlimited)
  ┌──────────────────────────────────────────────────────────────────────────────────┐
  │ Browser                                                                          │
  │  React storefront (vee-frontend)                                                 │
@@ -349,7 +349,7 @@ vee-frontend/
 - Every `vee/v1` write route checks a capability or ownership in `permission_callback`
   and validates input in `args`.
 - Order emails sent through authenticated SMTP (Hostinger mailbox), with SPF/DKIM on
-  `veebeauty.store`.
+  `veeglows.com`.
 
 ---
 
@@ -378,7 +378,7 @@ vee-frontend/
 |---|---|
 | Rewriting the backend in Node (Express/Nest) on Hostinger Web Apps | Rebuilds what WooCommerce already does; Node apps cold-start after idle |
 | Next.js SSR for SEO | Same cold-start problem; the shell theme's server `<head>` covers SEO |
-| Split origins (`veebeauty.store` + `shop.veebeauty.store`) | JWT + CORS + Cart-Token plumbing, hard checkout fallback, no server SEO |
+| Split origins (`veeglows.com` + `shop.veeglows.com`) | JWT + CORS + Cart-Token plumbing, hard checkout fallback, no server SEO |
 | JWT authentication plugin | Unnecessary on one origin; tokens in JS are weaker than HttpOnly cookies |
 | WPGraphQL + WooGraphQL | Extra plugin layer; Store API is first-party |
 | Storefront built with a WordPress theme/page builder | The customization ceiling that started this decision |
@@ -758,7 +758,7 @@ owner decides on it; step 4 blocks 5–7.
 | 1 | Stark | **Remove `src/admin`** and what only it uses: `AdminApp` and `/admin` handling in `src/main.tsx`, `src/api/admin.ts`, `landingApi.publish` (§5: "removed; wp-admin"). Confirm the theme build ships with accounts off | Unit tests green; built bundle contains no `AdminApp`/admin strings; `/admin` answers 404 from the theme; no sign-in UI with `VITE_FEATURE_ACCOUNTS` unset |
 | 2 | Stark builds, owner writes or approves text | **Policy pages**: privacy policy, terms, returns and delivery. Staff edit them as ordinary WordPress pages; the theme serves their slugs (routes allow-list and React route list), embeds the content in the boot JSON, React renders it in the store's layout; footer links; checkout links the terms. Rank Math lists them (pages are on in the sitemap) | `test:wp`: each page 200 with its title and content, unknown pages still 404; unit tests for the page component; content edited in wp-admin shows after reload |
 | 3 | Stark | **"Opening soon" holding page** in the store's design with **its own switch** (Appearance → Customize, not WooCommerce's "Coming soon", which Vee Core pins off). While closed: guests get the holding page on every storefront URL with `503` + `Retry-After` and `noindex`; staff (`manage_woocommerce`) see the real store; a private preview link (cookie, like WooCommerce's `woo-share`) lets the owner show it and lets `test:wp` run; **Vee Core refuses Store API checkout for guests** while closed, so bots cannot order through the API | `test:wp` in both states (closed: 503 holding page everywhere, checkout refused; preview link and open: 21/21); staff bypass checked by hand |
-| 4 | Owner, steps from Stark | **Domain and production site.** Buy the domain (on Hostinger, so DNS, SSL and email sit in one place). New WordPress site on it, then `docs/STAGING_SETUP.md` Parts A–D with the production differences: no STAGING banner, customer emails on, search engines allowed, `wp eval-file … production`. CI: Actions → Deploy → Run workflow → production publishes `deploy-production`; Hostinger Git → `themes/vee`; loader upload. **Holding page on from the first minute.** Canonical host: apex, `www` → 301 to apex. Replace the `veebeauty.store` placeholder in the docs | `test:wp` with the preview link 21/21; `curl -I` shows the 503 holding page to guests; `http://` and `www` redirect to `https://` apex; SSL valid |
+| 4 | Owner, steps from Stark | **Domain and production site.** Buy the domain (on Hostinger, so DNS, SSL and email sit in one place). New WordPress site on it, then `docs/STAGING_SETUP.md` Parts A–D with the production differences: no STAGING banner, customer emails on, search engines allowed, `wp eval-file … production`. CI: Actions → Deploy → Run workflow → production publishes `deploy-production`; Hostinger Git → `themes/vee`; loader upload. **Holding page on from the first minute.** Canonical host: apex, `www` → 301 to apex. Replace the `veeglows.com` placeholder in the docs | `test:wp` with the preview link 21/21; `curl -I` shows the 503 holding page to guests; `http://` and `www` redirect to `https://` apex; SSL valid |
 | 5 | Owner, steps from Stark | **Order email**: a mailbox on the domain (sender, e.g. `orders@`), authenticated SMTP from WordPress (free SMTP plugin, settings in wp-admin), SPF, DKIM and DMARC records. Production keeps every customer email on; staging keeps them off | A test order emails the customer and the admin; a mail-tester score of 9/10 or better; mail lands in a Gmail inbox, not spam |
 | 6 | Owner | **Real catalog** on production, behind the holding page: categories, products (photos, prices, stock, descriptions, Rank Math descriptions), the real delivery fee in the Greater Cairo zone, landing images and promo in Customize, policy texts from step 2 | Preview link: every product page renders, prices match wp-admin, the sitemap lists products and categories; `test:wp` 21/21 |
 | 7 | Owner, with Stark | **Launch and gate.** Before: backup in hPanel; delete test orders; confirm search engines allowed and the sitemap submitted to Google Search Console; staff process for the phone confirmation of COD orders (§9, R3). Switch the holding page off. Repeat the two-browser bag check and the Customer IP check on the real domain. Then **one real order: placed, delivered, cash collected, marked completed** | `test:wp` against production 21/21 without a preview link; the order's status history shows `processing` → `completed`; the customer received both emails |
@@ -1001,7 +1001,7 @@ Remaining, in order (agreed with the owner 2026-12-07):
 
 0. **Steps 1–3 and 3b onto staging.** Owner reviews the commits, merges into `main`
    and pushes (CI deploys staging). Owner re-runs the setup script with `staging`
-   (STAGING_SETUP.md): it creates the four policy pages staging lacks. On staging,
+   (STAGING_SETUP.md): it creates the policy pages staging lacks. On staging,
    install **Variation Swatches for WooCommerce by CartFlows** and set *Label
    position* to Stacked (STAGING_SETUP.md A10), then make one test variable product
    with swatches (SITE_SETTINGS.md → Product options and swatches). Then
@@ -1013,8 +1013,8 @@ Remaining, in order (agreed with the owner 2026-12-07):
    on Hostinger; new WordPress site (A10 included: the swatch plugin); STAGING_SETUP.md Parts A–D with the production
    differences (no banner, customer emails on, indexable, `production` script run,
    which turns the holding page on); one Git deploy into `themes/vee` + loader;
-   `www` and `http://` → `https://` apex. Stark gives click-by-click steps and replaces
-   the `veebeauty.store` placeholder in the docs.
+   `www` and `http://` → `https://` apex. Domain `veeglows.com` bought 2026-12-08;
+   click-by-click steps: **`docs/PRODUCTION_SETUP.md`**.
 2. **Step 5, order email.** Mailbox on the domain (e.g. `orders@`), free SMTP plugin
    set in wp-admin, SPF/DKIM/DMARC. Gate: test order emails customer and admin,
    mail-tester ≥ 9/10, Gmail inbox not spam.
@@ -1030,9 +1030,35 @@ Remaining, in order (agreed with the owner 2026-12-07):
    Gate: one real order placed, delivered, cash collected, marked Completed;
    `test:wp` against production with no preview key.
 
-Waiting on the owner: (a) review and push steps 1–3 and 3b; (b) the domain (only blocker
-for step 4); (c) yes/no on the two optional sign-up page fixes. Then Phase 4
-(accounts) and Phase 5 (Paymob).
+**Update 2026-12-08.** Step 0 pushed (through `18625fb`); the holding-page fixes
+(`d9326e0`, `9aeeb29`) and the policy-page change below are on `main`, local. Domain
+**`veeglows.com`** registered and verified. Step 4 is now written out click by click
+in **`docs/PRODUCTION_SETUP.md`** (Parts A–E with checkpoints; Stark verifies redirects,
+TLS, headers and the closed REST API from outside; the owner runs `holding.test.mjs`
+against production with the preview key; the full `test:wp` waits for step 6, since
+it needs a catalog and filled placeholders).
+
+**Decision (owner, 2026-12-08): launch with Delivery and Returns only.** Terms of sale
+and Privacy policy stay unpublished for now. Stark flagged that checkout and the launch
+sign-up collect personal data and that Egypt's PDPL (151/2020) and ad platforms
+generally expect a privacy policy; the owner's call, to confirm with the lawyer
+(§12.6 step 6). Built so the decision is a wp-admin switch, not code:
+- Every page's boot JSON lists the **published** policy pages (`policies`, in footer
+  order; `inc/pages.php`), the holding page and closed policy pages included. The
+  footer, the checkout note ("…agree to our Terms of sale" only while Terms is
+  published) and the sign-up's privacy link follow that list. A draft page answers
+  404 (open store) or the holding page (closed), and nothing links to it.
+- The setup script no longer forces policy pages to Published: it creates missing ones
+  (Delivery and Returns published, Terms and Privacy as drafts, per
+  `setup/policy-drafts.php`) and never changes an existing page's status. Publishing
+  Terms or Privacy in wp-admin later puts every link back. Staging: set those two to
+  Draft to match production.
+- Tests: `npm test` 336; `test:wp` 41 + 2 skipped (published pages served, drafts 404,
+  footer order, holding boot keys).
+
+Waiting on the owner: (a) push `main`; (b) `docs/PRODUCTION_SETUP.md` Parts A–E with
+checkpoints; (c) yes/no on the two optional sign-up page fixes. Then step 5 (order
+email), Phase 4 (accounts) and Phase 5 (Paymob).
 
 ---
 
@@ -1064,5 +1090,5 @@ for step 4); (c) yes/no on the two optional sign-up page fixes. Then Phase 4
   notice (Trac #61965). Phase 2's shell stops loading core block/global styles (React
   owns all styling), which removes the code path; `should_load_separate_core_block_assets`
   → `false` is the fallback.
-- Canonical host: `veebeauty.store` (apex) with `www` → 301 to apex. Confirm when DNS
+- Canonical host: `veeglows.com` (apex) with `www` → 301 to apex. Confirm when DNS
   is set up.

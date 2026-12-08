@@ -21,8 +21,10 @@ function serve(boot: unknown) {
   resetBoot();
 }
 
-function renderPage() {
-  serve({ holding });
+function renderPage(
+  policies = [{ slug: "privacy-policy", title: "Privacy policy" }],
+) {
+  serve({ holding, policies });
   const data = bootHolding();
   if (!data) throw new Error("no holding data");
   return render(<HoldingPage holding={data} />);
@@ -59,6 +61,23 @@ it("shows the teaser set in wp-admin and the privacy policy", () => {
       .getAllByRole("link", { name: /Privacy policy/ })[0]
       .getAttribute("href"),
   ).toBe("/privacy-policy");
+});
+
+it("links no privacy policy while it is not published", () => {
+  renderPage([
+    { slug: "delivery", title: "Delivery" },
+    { slug: "returns", title: "Returns" },
+  ]);
+  const consent = screen.getByRole("checkbox", { name: /Email me once/ });
+  expect(consent.closest("label")!.textContent).toBe(holding.consent);
+  expect(screen.queryByRole("link", { name: /Privacy/ })).toBeNull();
+  expect(
+    [
+      ...screen
+        .getByRole("navigation", { name: "Store policies" })
+        .querySelectorAll("a"),
+    ].map((link) => link.getAttribute("href")),
+  ).toEqual(["/delivery", "/returns"]);
 });
 
 it("links only https social profiles", () => {

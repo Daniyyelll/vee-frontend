@@ -9,6 +9,7 @@ import type { CheckoutOrder, OrderQuote, Product } from "../api/store";
 import { CheckoutPage, OrderConfirmation } from "./CheckoutPage";
 import { saveReceipt } from "./receipt";
 import { estimatedDeliveryDate } from "./deliveryDate";
+import { resetBoot } from "../boot";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -398,7 +399,21 @@ it("offers only guest checkout while accounts are off", async () => {
   vi.unstubAllEnvs();
 });
 
-it("links the terms, returns and privacy pages where the order is placed", async () => {
+function servePolicies(slugs: string[]) {
+  const titles: Record<string, string> = {
+    delivery: "Delivery",
+    returns: "Returns",
+    terms: "Terms of sale",
+    "privacy-policy": "Privacy policy",
+  };
+  document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
+    { policies: slugs.map((slug) => ({ slug, title: titles[slug] })) },
+  )}</script>`;
+  resetBoot();
+}
+
+it("links the published policy pages where the order is placed", async () => {
+  servePolicies(["delivery", "returns", "terms", "privacy-policy"]);
   const guestQuote = vi.spyOn(storeApi, "guestQuote").mockResolvedValue(quote);
   render(
     <SessionProvider>
@@ -426,6 +441,35 @@ it("links the terms, returns and privacy pages where the order is placed", async
   expect(
     [...footer.querySelectorAll("a")].map((link) => link.getAttribute("href")),
   ).toEqual(["/delivery", "/returns", "/terms", "/privacy-policy"]);
+  document.head.innerHTML = "";
+  resetBoot();
+});
+
+it("asks no agreement to terms that are not published", async () => {
+  servePolicies(["delivery", "returns"]);
+  const guestQuote = vi.spyOn(storeApi, "guestQuote").mockResolvedValue(quote);
+  render(
+    <SessionProvider>
+      <CheckoutPage
+        bag={{ [product.id]: 2 }}
+        setBag={vi.fn()}
+        products={[product]}
+        onPlaced={vi.fn()}
+      />
+    </SessionProvider>,
+  );
+  await waitFor(() => expect(guestQuote).toHaveBeenCalled());
+
+  expect(screen.getByText(/By placing your order/).textContent).toBe(
+    "By placing your order, you confirm your delivery details above.",
+  );
+  expect(screen.queryByRole("link", { name: /Terms/ })).toBeNull();
+  const footer = screen.getByRole("navigation", { name: "Store policies" });
+  expect(
+    [...footer.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+  ).toEqual(["/delivery", "/returns"]);
+  document.head.innerHTML = "";
+  resetBoot();
 });
 
 it("names a variation's options on its checkout line", async () => {

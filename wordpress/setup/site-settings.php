@@ -178,43 +178,45 @@ if ( ! $vee_confirmation ) {
 vee_report( 'Page /order-confirmation published', $vee_changed );
 
 // Policy pages (ARCHITECTURE.md §12.5 step 2). Created from the drafts in the theme
-// only when missing; an existing page is the owner's text and is never changed. The
-// one exception is WordPress's own privacy page while it still holds core's
-// "Suggested text:" guide, which was never meant to be published.
+// only when missing, published or as a draft as the drafts file says; an existing
+// page is the owner's: its text and whether it is published are never changed
+// (staff take a page off the store by setting it to Draft). The one exception is
+// WordPress's own privacy page while it still holds core's "Suggested text:" guide,
+// which was never meant to be published: its text is replaced, its status kept.
 $vee_drafts_file = get_theme_file_path( 'setup/policy-drafts.php' );
 $vee_drafts      = is_readable( $vee_drafts_file ) ? require $vee_drafts_file : null;
 if ( ! is_array( $vee_drafts ) ) {
 	WP_CLI::warning( "Policy drafts not found at $vee_drafts_file (theme not deployed yet?). Policy pages not created." );
 } else {
-	foreach ( $vee_drafts as $vee_slug => list( $vee_title, $vee_content ) ) {
+	foreach ( $vee_drafts as $vee_slug => $vee_draft ) {
+		list( $vee_title, $vee_content ) = $vee_draft;
+		$vee_live = (bool) ( $vee_draft[2] ?? true );
 		$vee_page = get_page_by_path( $vee_slug, OBJECT, 'page' );
 		if ( ! $vee_page ) {
 			wp_insert_post(
 				array(
 					'post_type'    => 'page',
-					'post_status'  => 'publish',
+					'post_status'  => $vee_live ? 'publish' : 'draft',
 					'post_title'   => $vee_title,
 					'post_name'    => $vee_slug,
 					'post_content' => $vee_content,
 				)
 			);
-			vee_report( "Policy page /$vee_slug created from the draft", true );
+			vee_report( "Policy page /$vee_slug created from the draft" . ( $vee_live ? ' (published)' : ' (as a draft: publish it in wp-admin when ready)' ), true );
 			continue;
 		}
 		$vee_core_guide = str_contains( $vee_page->post_content, 'privacy-policy-tutorial' );
-		$vee_changed    = $vee_core_guide || 'publish' !== $vee_page->post_status;
-		if ( $vee_changed ) {
-			$vee_update = array(
-				'ID'          => $vee_page->ID,
-				'post_status' => 'publish',
+		if ( $vee_core_guide ) {
+			wp_update_post(
+				array(
+					'ID'           => $vee_page->ID,
+					'post_title'   => $vee_title,
+					'post_content' => $vee_content,
+				)
 			);
-			if ( $vee_core_guide ) {
-				$vee_update['post_title']   = $vee_title;
-				$vee_update['post_content'] = $vee_content;
-			}
-			wp_update_post( $vee_update );
 		}
-		vee_report( "Policy page /$vee_slug published" . ( $vee_core_guide ? " (WordPress's privacy guide replaced by the draft)" : '' ), $vee_changed );
+		$vee_state = 'publish' === $vee_page->post_status ? 'published' : 'not published (' . $vee_page->post_status . '): the store does not link it';
+		vee_report( "Policy page /$vee_slug exists, $vee_state" . ( $vee_core_guide ? "; WordPress's privacy guide replaced by the draft" : '' ), $vee_core_guide );
 	}
 
 	// WordPress and WooCommerce link these pages in their own screens and emails.

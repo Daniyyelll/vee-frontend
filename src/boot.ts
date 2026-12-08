@@ -1,3 +1,5 @@
+import { contentPageFromPath } from "./routes";
+import type { ContentPageSlug } from "./routes";
 /**
  * Boot JSON (ARCHITECTURE.md D2): public catalog data the theme embeds in the page
  * for the URL it served, so the first render needs no API round trip. The page is
@@ -14,6 +16,7 @@ export type Boot = {
   page?: unknown;
   holding?: unknown;
   closed?: unknown;
+  policies?: unknown;
 };
 
 let boot: Boot | null = null;
@@ -108,6 +111,33 @@ export function bootLanding(): Record<string, unknown> | null {
   return landing && typeof landing === "object" && !Array.isArray(landing)
     ? (landing as Record<string, unknown>)
     : null;
+}
+
+/** A policy page that is published in wp-admin, for links to it. */
+export type PolicyLink = { slug: ContentPageSlug; title: string };
+
+/**
+ * The policy pages published in wp-admin, in footer order (theme
+ * inc/pages.php). A page set to Draft is left out, so nothing links to it.
+ * None when the server sent no list: link nothing rather than a missing page.
+ */
+export function bootPolicies(): PolicyLink[] {
+  const policies = readBoot().policies;
+  if (!Array.isArray(policies)) return [];
+  return policies.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const { slug, title } = item as { slug?: unknown; title?: unknown };
+    const known =
+      typeof slug === "string" ? contentPageFromPath(`/${slug}`) : null;
+    return known && typeof title === "string" && title.trim()
+      ? [{ slug: known, title: title.trim() }]
+      : [];
+  });
+}
+
+/** Whether a policy page is published (and so may be linked). */
+export function policyPublished(slug: ContentPageSlug): PolicyLink | null {
+  return bootPolicies().find((policy) => policy.slug === slug) ?? null;
 }
 
 /** A policy page as staff wrote it in wp-admin (theme inc/pages.php). */

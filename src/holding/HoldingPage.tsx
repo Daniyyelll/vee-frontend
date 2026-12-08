@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowRight, Check } from "lucide-react";
+import { policyPublished } from "../boot";
 import type { HoldingData } from "../boot";
 import PolicyLinks from "../components/PolicyLinks";
 import { joinLaunchList, SignupError } from "./signup";
@@ -23,6 +24,7 @@ export default function HoldingPage({ holding }: { holding: HoldingData }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [joined, setJoined] = useState(false);
+  const [privacy] = useState(() => policyPublished("privacy-policy"));
 
   useEffect(() => {
     document.title = "Vee — Opening soon";
@@ -102,8 +104,13 @@ export default function HoldingPage({ holding }: { holding: HoldingData }) {
                   onChange={(event) => setConsent(event.target.checked)}
                 />
                 <span>
-                  {holding.consent} See our{" "}
-                  <a href="/privacy-policy">Privacy policy</a>.
+                  {holding.consent}
+                  {privacy && (
+                    <>
+                      {" "}
+                      See our <a href="/privacy-policy">{privacy.title}</a>.
+                    </>
+                  )}
                 </span>
               </label>
               {/* People never see or reach this; bots that fill it are ignored. */}

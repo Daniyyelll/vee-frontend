@@ -85,15 +85,18 @@ describe("holding page (store closed)", () => {
         path,
       );
       const boot = bootOf(html);
-      assert.deepEqual(Object.keys(boot), ["holding"], path);
+      // Holding data and the published policy pages' names, nothing else.
+      assert.deepEqual(Object.keys(boot).sort(), ["holding", "policies"], path);
       assert.ok(boot.holding.headline, `${path}: no headline`);
       assert.ok(boot.holding.consent, `${path}: no consent wording`);
     }
   });
 
-  it("keeps the policy pages readable, for the sign-up's privacy link", async (t) => {
+  it("keeps the published policy pages readable while closed", async (t) => {
     if (!whenClosed(t)) return;
-    for (const path of ["/privacy-policy", "/terms"]) {
+    const { policies } = bootOf(await (await guest("/")).text());
+    assert.ok(policies?.length, "the holding page lists no policy pages");
+    for (const path of policies.map((policy) => `/${policy.slug}`)) {
       const response = await guest(path);
       assert.equal(response.status, 200, path);
       // Guests and preview visitors get different pages: no shared cache.
@@ -107,7 +110,11 @@ describe("holding page (store closed)", () => {
       const boot = bootOf(await response.text());
       assert.equal(boot.page?.slug, path.slice(1));
       assert.equal(boot.closed, true, path);
-      assert.deepEqual(Object.keys(boot).sort(), ["closed", "page"], path);
+      assert.deepEqual(
+        Object.keys(boot).sort(),
+        ["closed", "page", "policies"],
+        path,
+      );
     }
   });
 
@@ -148,7 +155,7 @@ describe("holding page (store closed)", () => {
     assert.equal(bootOf(await page.text()).holding, undefined);
 
     // Policy pages too: the store around them is open for this visitor.
-    const policy = await guest("/terms", {
+    const policy = await guest("/returns", {
       headers: { Cookie: `vee_preview=${previewKey}` },
     });
     assert.equal(bootOf(await policy.text()).closed, undefined);

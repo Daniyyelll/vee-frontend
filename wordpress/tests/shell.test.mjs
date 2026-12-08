@@ -10,7 +10,7 @@
 //   VEE_PREVIEW_KEY=… npm run test:wp
 // wordpress/tests/holding.test.mjs checks the holding page itself.
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 
 const site = (process.env.VEE_WP_URL || "http://localhost:8097").replace(
   /\/$/,
@@ -332,10 +332,34 @@ describe("boot JSON", () => {
   });
 });
 
-const policyPages = ["privacy-policy", "terms", "delivery", "returns"];
+const allPolicyPages = ["delivery", "returns", "terms", "privacy-policy"];
+let policyPages = [];
 
 describe("policy pages", () => {
-  it("serves each policy page with its text in the boot JSON", async () => {
+  before(async () => {
+    // The pages published in wp-admin, as every page lists them for its links.
+    const { policies } = bootOf((await page("/")).html);
+    assert.ok(Array.isArray(policies), "the boot JSON lists no policy pages");
+    policyPages = policies.map((policy) => policy.slug);
+  });
+
+  it("lists only policy pages, in footer order, each with a title", async () => {
+    const { policies } = bootOf((await page("/collection")).html);
+    assert.deepEqual(
+      policies.map((policy) => policy.slug),
+      allPolicyPages.filter((slug) => policyPages.includes(slug)),
+    );
+    for (const policy of policies) assert.ok(policy.title.trim(), policy.slug);
+  });
+
+  it("answers a policy page that is not published with a 404", async () => {
+    for (const slug of allPolicyPages.filter((s) => !policyPages.includes(s))) {
+      const { response } = await page(`/${slug}`);
+      assert.equal(response.status, 404, `/${slug} is a draft but answers`);
+    }
+  });
+
+  it("serves each published policy page with its text in the boot JSON", async () => {
     for (const slug of policyPages) {
       const path = `/${slug}`;
       const { response, html } = await page(path);

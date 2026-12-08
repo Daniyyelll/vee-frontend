@@ -11,6 +11,7 @@ import {
 import { ApiError, messageOf } from "../api/client";
 import { formatPrice, storeApi } from "../api/store";
 import { bagProduct, parseBagKey, variantLabel } from "../api/variants";
+import { policyPublished } from "../boot";
 import type {
   BagItem,
   CheckoutOrder,
@@ -46,6 +47,8 @@ function stepNumber(index: number) {
 }
 
 export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
+  // Published in wp-admin, or there is nothing to agree to (no link to a 404).
+  const [terms] = useState(() => policyPublished("terms"));
   const session = useSession();
   const [mode, setMode] = useState<"guest" | "account">(
     session.token ? "account" : "guest",
@@ -864,7 +867,15 @@ export function CheckoutPage({ bag, setBag, products, onPlaced }: Props) {
                   </button>
                   <small>
                     By placing your order, you confirm your delivery details
-                    above and agree to our <a href="/terms">Terms of sale</a>.
+                    above
+                    {terms ? (
+                      <>
+                        {" "}
+                        and agree to our <a href="/terms">{terms.title}</a>.
+                      </>
+                    ) : (
+                      "."
+                    )}
                   </small>
                 </div>
               </>

@@ -423,7 +423,16 @@ it("shows a policy page inside the store's header and footer", () => {
   resetBoot();
 });
 
-it("links every policy page from the footer", () => {
+it("links the policy pages published in wp-admin from the footer", () => {
+  document.head.innerHTML = `<script type="application/json" id="vee-boot">${JSON.stringify(
+    {
+      policies: [
+        { slug: "delivery", title: "Delivery" },
+        { slug: "returns", title: "Returns & exchanges" },
+      ],
+    },
+  )}</script>`;
+  resetBoot();
   render(<App />);
   const footer = screen.getByRole("navigation", { name: "Store policies" });
   const links = [...footer.querySelectorAll("a")].map((link) => [
@@ -432,10 +441,18 @@ it("links every policy page from the footer", () => {
   ]);
   expect(links).toEqual([
     ["Delivery", "/delivery"],
-    ["Returns", "/returns"],
-    ["Terms of sale", "/terms"],
-    ["Privacy policy", "/privacy-policy"],
+    ["Returns & exchanges", "/returns"],
   ]);
+
+  document.head.innerHTML = "";
+  resetBoot();
+});
+
+it("links no policy page the server did not list", () => {
+  render(<App />);
+  expect(
+    screen.queryByRole("navigation", { name: "Store policies" }),
+  ).toBeNull();
 });
 
 it("restores a variation's bag line and names its options", async () => {
