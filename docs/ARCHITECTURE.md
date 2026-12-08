@@ -969,7 +969,7 @@ does step 4; must be on staging before step 6 (catalog entry).
   page, cards, bag and checkout; PHP debug log empty.
 
 **Resume here (next session).** Steps 1–3 and 3b are committed on the local branch
-`phase-3-launch-code` (`d820d33`, `fb8048e`, `9639bbb`, `85924a5`, then step 3b), not pushed.
+`phase-3-launch-code` (`d820d33`, `fb8048e`, `9639bbb`, `85924a5`; step 3b `186f0da`), not pushed.
 Remaining, in order (agreed with the owner 2026-12-07):
 
 0. **Steps 1–3 and 3b onto staging.** Owner reviews the commits, merges into `main`
