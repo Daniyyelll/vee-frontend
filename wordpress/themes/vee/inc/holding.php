@@ -10,6 +10,10 @@
  * the store to guests), Rank Math's head removed and the boot JSON reduced to the
  * holding data, so nothing about the store shows in the page source before launch.
  * The policy pages stay readable: the sign-up's consent links the privacy policy.
+ * They carry only their own text and `closed: true`, so React shows the policy page
+ * alone and every link from it goes back to the server (the holding page): without
+ * the flag, React would boot the whole storefront and in-app navigation would open
+ * the closed store.
  *
  * Staff add ?vee-holding to any URL to see what guests see.
  */
@@ -20,24 +24,35 @@ const VEE_HOLDING_HEADLINE = 'A moment, just for you. Almost.';
 const VEE_HOLDING_TEXT     = 'Vee is a luxury cosmetics house inspired by the quiet beauty of nature. Leave your email and be the first to know when our doors open.';
 const VEE_HOLDING_RETRY    = 3600; // seconds; how soon crawlers should look again
 
-/** Whether this request gets the holding page. Decided once per request. */
-function vee_holding_request(): bool {
-	static $holding = null;
-	if ( null !== $holding ) {
-		return $holding;
+/** Whether the store is closed to this visitor (staff can ask to see it as guests do). */
+function vee_closed_to_visitor(): bool {
+	static $closed = null;
+	if ( null !== $closed ) {
+		return $closed;
 	}
-	if ( ! function_exists( 'vee_holding_on' ) || ! vee_holding_on() || is_admin() || is_page( VEE_CONTENT_PAGES ) ) {
-		$holding = false;
-		return $holding;
+	if ( ! function_exists( 'vee_holding_on' ) || ! vee_holding_on() || is_admin() ) {
+		$closed = false;
+		return $closed;
 	}
 	$staff_preview = isset( $_GET['vee-holding'] ) && current_user_can( 'manage_woocommerce' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view switch.
-	$holding       = $staff_preview || ! vee_sees_store();
-	return $holding;
+	$closed        = $staff_preview || ! vee_sees_store();
+	return $closed;
+}
+
+/** Whether this request gets the holding page: closed, and not a policy page. */
+function vee_holding_request(): bool {
+	return vee_closed_to_visitor() && ! is_page( VEE_CONTENT_PAGES );
 }
 
 add_action(
 	'template_redirect',
 	function () {
+		if ( ! vee_closed_to_visitor() ) {
+			return;
+		}
+		// A policy page while closed: guests and preview visitors get different
+		// pages, so no shared cache may keep either.
+		nocache_headers();
 		if ( ! vee_holding_request() ) {
 			return;
 		}
@@ -97,8 +112,17 @@ function vee_holding_links(): array {
 add_filter(
 	'vee_boot_data',
 	function ( array $data ): array {
-		if ( ! vee_holding_request() ) {
+		if ( ! vee_closed_to_visitor() ) {
 			return $data;
+		}
+		if ( ! vee_holding_request() ) {
+			// A policy page: its text only, nothing about the store.
+			return isset( $data['page'] )
+				? array(
+					'page'   => $data['page'],
+					'closed' => true,
+				)
+				: array( 'closed' => true );
 		}
 		return array(
 			'holding' => array(

@@ -180,6 +180,22 @@
   font-size: 10px;
 }
 
+/* A policy page while the store is closed: the wordmark leads home. */
+.holding-policy-header {
+  padding: 24px 5.5% 0;
+  text-align: center;
+}
+
+.holding-policy-header .holding-wordmark {
+  font-size: 36px;
+  text-decoration: none;
+}
+
+.holding-policy .content-page {
+  flex: 1;
+  padding-top: 40px;
+}
+
 @media (max-width: 800px) {
   .holding-main {
     place-items: start center;

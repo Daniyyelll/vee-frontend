@@ -968,6 +968,22 @@ does step 4; must be on staging before step 6 (catalog entry).
   variations, no plugin assets in the page). Browser: 1280 px and 390 px, product
   page, cards, bag and checkout; PHP debug log empty.
 
+**Fix (2026-12-08): the closed store opened from a policy page.** Owner found it:
+with the holding page on, a guest who opened `/privacy-policy` or `/terms` (left
+readable for the sign-up's privacy link) and then clicked the wordmark got the whole
+store. Cause: the policy page carried no holding data, so React booted the full
+storefront; in-app navigation never asks the server again, so `/` rendered the store
+and fetched the catalog from the (public) Store API. Fix: while the store is closed to
+the visitor, a policy page embeds only its text plus `closed: true` and is sent
+`no-store` (guests and preview visitors now get different pages); React renders it
+alone in the holding frame (`src/Entry.tsx`, `ClosedPolicyPage`) and `navigateTo`
+never navigates in-app while closed, so every link goes back to the server and gets
+the holding page. Tests: `holding.test.mjs` (boot keys, `no-store`, preview still open),
+`src/Entry.test.tsx`; repro re-run as a guest in the browser: holding page, no Store
+API request. Not changed: Store API **reads** stay public while closed (cart routes
+too; only checkout is refused), so the catalog is still visible to anyone calling
+`/wp-json/wc/store/v1/products` directly.
+
 **Resume here (next session).** Steps 1–3 and 3b are committed on the local branch
 `phase-3-launch-code` (`d820d33`, `fb8048e`, `9639bbb`, `85924a5`; step 3b `186f0da`), not pushed.
 Remaining, in order (agreed with the owner 2026-12-07):

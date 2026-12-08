@@ -13,6 +13,7 @@ export type Boot = {
   promo?: unknown;
   page?: unknown;
   holding?: unknown;
+  closed?: unknown;
 };
 
 let boot: Boot | null = null;
@@ -182,4 +183,14 @@ export function bootHolding(): HoldingData | null {
     consent: holding.consent,
     links,
   };
+}
+
+/**
+ * True while the store is closed to this visitor (holding page on, not staff or
+ * preview): the server then embeds the holding page, or on a policy page that
+ * page's text with `closed`. React must show nothing of the store either way.
+ */
+export function bootClosed(): boolean {
+  const data = readBoot();
+  return data.closed === true || bootHolding() !== null;
 }

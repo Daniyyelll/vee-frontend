@@ -96,7 +96,18 @@ describe("holding page (store closed)", () => {
     for (const path of ["/privacy-policy", "/terms"]) {
       const response = await guest(path);
       assert.equal(response.status, 200, path);
-      assert.equal(bootOf(await response.text()).page?.slug, path.slice(1));
+      // Guests and preview visitors get different pages: no shared cache.
+      assert.match(
+        response.headers.get("cache-control") ?? "",
+        /no-store/,
+        path,
+      );
+      // The page text and nothing else, marked closed: React then shows only
+      // the policy page, and its links go back to the server (holding page).
+      const boot = bootOf(await response.text());
+      assert.equal(boot.page?.slug, path.slice(1));
+      assert.equal(boot.closed, true, path);
+      assert.deepEqual(Object.keys(boot).sort(), ["closed", "page"], path);
     }
   });
 
@@ -135,6 +146,12 @@ describe("holding page (store closed)", () => {
     });
     assert.equal(page.status, 200);
     assert.equal(bootOf(await page.text()).holding, undefined);
+
+    // Policy pages too: the store around them is open for this visitor.
+    const policy = await guest("/terms", {
+      headers: { Cookie: `vee_preview=${previewKey}` },
+    });
+    assert.equal(bootOf(await policy.text()).closed, undefined);
   });
 
   it("ignores a wrong preview key", async (t) => {
