@@ -117,12 +117,14 @@ add_filter(
 		}
 		if ( ! vee_holding_request() ) {
 			// A policy page: its text only, nothing about the store.
-			return isset( $data['page'] )
-				? array(
-					'page'   => $data['page'],
-					'closed' => true,
-				)
-				: array( 'closed' => true );
+			return array_filter(
+				array(
+					'page'     => $data['page'] ?? null,
+					'closed'   => true,
+					'policies' => $data['policies'] ?? array(),
+				),
+				fn( $value ) => null !== $value
+			);
 		}
 		return array(
 			'holding' => array(
@@ -131,6 +133,8 @@ add_filter(
 				'consent'  => VEE_SIGNUP_CONSENT,
 				'links'    => vee_holding_links(),
 			),
+			// Its footer and the sign-up's privacy link show only published pages.
+			'policies' => $data['policies'] ?? array(),
 		);
 	},
 	PHP_INT_MAX

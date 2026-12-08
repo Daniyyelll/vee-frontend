@@ -14,7 +14,9 @@
  * 14 days to return or exchange (30 for defective products), and the Personal Data
  * Protection Law 151/2020 sets the privacy rules; confirm both with a lawyer.
  *
- * Returns slug => [ title, block-editor content ].
+ * Returns slug => [ title, block-editor content, published when the setup script
+ * creates it ]. Delivery and returns go live; terms and the privacy policy start
+ * as drafts (owner, 2026-12-08). Publishing a page in wp-admin links it everywhere.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -47,6 +49,7 @@ return array(
 		. $p( '[WHAT HAPPENS AFTER A FAILED DELIVERY: how many attempts, and whether the order is cancelled]' )
 		. $h( 'Questions' )
 		. $p( "Write to us at $contact and include your order number." ),
+		true, // Published when created.
 	),
 	'returns'        => array(
 		'Returns',
@@ -63,6 +66,7 @@ return array(
 		)
 		. $h( 'Refunds' )
 		. $p( 'Once we receive the item and check that it is unopened, we refund the price of the item by [REFUND METHOD, e.g. bank transfer or InstaPay] within [REFUND TIME, e.g. 7 days]. The original delivery fee is [REFUNDED / NOT REFUNDED] unless the item was damaged, faulty or wrong.' ),
+		true, // Published when created.
 	),
 	'terms'          => array(
 		'Terms of sale',
@@ -81,6 +85,7 @@ return array(
 		. $p( 'How we use the details you give us is in our <a href="/privacy-policy">Privacy policy</a>.' )
 		. $h( 'The law that applies' )
 		. $p( 'These terms are governed by the laws of the Arab Republic of Egypt, including the Consumer Protection Law, whose rights they do not limit.' ),
+		false, // Created as a draft: publish it in wp-admin when its text is ready.
 	),
 	'privacy-policy' => array(
 		'Privacy policy',
@@ -100,5 +105,6 @@ return array(
 		. $p( 'We keep order records for [ORDER RECORD PERIOD, e.g. as long as tax law requires]. We keep the record of your agreement to hear when we open for as long as the law requires after our last email to you, and delete your address from the list as soon as you ask us to.' )
 		. $h( 'Your rights' )
 		. $p( "Under Egypt’s Personal Data Protection Law (No. 151 of 2020) you can ask to see the data we hold about you, to correct or delete it, and withdraw your agreement to emails at any time. Write to $contact." ),
+		false, // Created as a draft: publish it in wp-admin when its text is ready.
 	),
 );

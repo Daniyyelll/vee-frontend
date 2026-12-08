@@ -11,6 +11,30 @@ defined( 'ABSPATH' ) || exit;
 
 const VEE_CONTENT_PAGES = array( 'privacy-policy', 'terms', 'delivery', 'returns' );
 
+/** Footer order of the policy pages. */
+const VEE_POLICY_ORDER = array( 'delivery', 'returns', 'terms', 'privacy-policy' );
+
+/**
+ * The policy pages that are published, in footer order: what the storefront may
+ * link. Staff take a page off the store by setting it to Draft (a draft answers
+ * 404, so a link to it would break); publishing it brings every link back.
+ *
+ * @return array<int, array{slug: string, title: string}>
+ */
+function vee_published_policies(): array {
+	$policies = array();
+	foreach ( VEE_POLICY_ORDER as $slug ) {
+		$post = get_page_by_path( $slug, OBJECT, 'page' );
+		if ( $post instanceof WP_Post && 'publish' === $post->post_status && '' === $post->post_password ) {
+			$policies[] = array(
+				'slug'  => $slug,
+				'title' => html_entity_decode( get_the_title( $post ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			);
+		}
+	}
+	return $policies;
+}
+
 /**
  * The only markup a policy page may send to the storefront. No attribute but a
  * link's href: classes, styles, ids and event handlers are all dropped, and so is
@@ -56,6 +80,7 @@ function vee_content_page_data( WP_Post $post ): array {
 add_filter(
 	'vee_boot_data',
 	function ( array $data ): array {
+		$data['policies'] = vee_published_policies();
 		if ( is_page( VEE_CONTENT_PAGES ) ) {
 			$post = get_queried_object();
 			if ( $post instanceof WP_Post ) {
