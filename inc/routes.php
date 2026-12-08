@@ -9,6 +9,7 @@
  * - /collection/{slug}: product categories (category base `collection`).
  * - /checkout: WooCommerce's Checkout page.
  * - /order-confirmation: a plain page with that slug.
+ * - /privacy-policy, /terms, /delivery, /returns: policy pages (inc/pages.php).
  * The pages and bases live in the database, so each site needs them; see
  * docs/SITE_SETTINGS.md. wordpress/tests/shell.test.mjs checks each URL.
  *
@@ -36,7 +37,8 @@ function vee_is_storefront_request(): bool {
 		|| is_product_category()
 		// Checkout endpoints (order-received, order-pay) arrive with Paymob in Phase 5.
 		|| ( is_page( wc_get_page_id( 'checkout' ) ) && ! is_wc_endpoint_url() )
-		|| is_page( VEE_ORDER_CONFIRMATION_PAGE );
+		|| is_page( VEE_ORDER_CONFIRMATION_PAGE )
+		|| is_page( VEE_CONTENT_PAGES );
 }
 
 /*

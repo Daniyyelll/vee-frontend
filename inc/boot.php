@@ -14,8 +14,10 @@ defined( 'ABSPATH' ) || exit;
  * A Store API GET answered inside this request, as the same data the browser would
  * receive over HTTP. Null on any error, so a page never fails because of it.
  */
-function vee_store_api_get( string $route ): ?array {
-	$response = rest_do_request( new WP_REST_Request( 'GET', $route ) );
+function vee_store_api_get( string $route, array $query = array() ): ?array {
+	$request = new WP_REST_Request( 'GET', $route );
+	$request->set_query_params( $query );
+	$response = rest_do_request( $request );
 	if ( $response->is_error() || 200 !== $response->get_status() ) {
 		return null;
 	}
@@ -29,6 +31,21 @@ function vee_boot_data(): array {
 		$product = vee_store_api_get( '/wc/store/v1/products/' . get_queried_object_id() );
 		if ( $product ) {
 			$data['product'] = $product;
+			// A variable product's variations (price, stock, image each), so the
+			// options work on first paint. Same request React makes otherwise.
+			if ( 'variable' === ( $product['type'] ?? '' ) ) {
+				$variations = vee_store_api_get(
+					'/wc/store/v1/products',
+					array(
+						'type'     => 'variation',
+						'parent'   => array( (int) $product['id'] ),
+						'per_page' => 100,
+					)
+				);
+				if ( null !== $variations ) {
+					$data['variations'] = $variations;
+				}
+			}
 		}
 	}
 	/**

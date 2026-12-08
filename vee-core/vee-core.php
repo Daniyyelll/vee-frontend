@@ -34,7 +34,8 @@ add_filter(
 
 /*
  * Store API rate limiting is off by default. Limit POSTs (cart and checkout) per
- * client. proxy_support stays off until we know which IP header Hostinger's CDN sets.
+ * client. proxy_support stays off: Hostinger's CDN passes the real client address in
+ * REMOTE_ADDR (Phase 2 gate), and trusting a forwarded header would be spoofable.
  */
 add_filter(
 	'woocommerce_store_api_rate_limit_options',
@@ -57,3 +58,10 @@ add_filter(
  * the database. Keeping a site private is done another way (docs/SITE_SETTINGS.md).
  */
 add_filter( 'pre_option_woocommerce_coming_soon', fn() => 'no' );
+
+// "Opening soon": the switch, the preview link and the checkout rule; the launch list.
+require_once __DIR__ . '/holding.php';
+require_once __DIR__ . '/launch-list.php';
+
+// Variation swatches set in wp-admin, handed to the storefront.
+require_once __DIR__ . '/swatches.php';
